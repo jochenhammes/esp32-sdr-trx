@@ -5,6 +5,9 @@ This page assumes nothing: not a virtual environment, not `pipx`. Linux is the t
 
 ## What you need
 
+This page is about the ESP32-S3. An ESP32-C3 (transmit only) needs its firmware built and flashed from the source:
+[firmware-c3](../firmware-c3/README.md).
+
 * An ESP32-S3 board with **two USB ports** (see [the receiver guide](receiver.md#requirements)) and a USB cable for each. Connect both.
 * **Python 3.10 or newer.** Check with `python3 --version`. (Debian/Ubuntu: `sudo apt install python3 python3-venv python3-pip`;
   Fedora: `sudo dnf install python3`; Arch: `sudo pacman -S python`.)
