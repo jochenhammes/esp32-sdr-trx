@@ -132,8 +132,12 @@ some-iq-source | espdr-tx -f 2350 -m iq --linear -i - --iq-rate 48000           
   At `-6` dB the intermodulation is lower than at `0` (table below). Samples above full scale are limited in magnitude and counted.
 * `-f` must be 2320.05 to 2449.95 MHz; the firmware enforces it. `--iq-deviation`, `--drift`, `--deviation`, `--carrier` do not apply.
 * **Calibrate your board.** Without correction the mixer's image is only about **30 dB** below the signal, inside your own channel or next to it, on the other side of
-  the carrier. `--iq-correct GAIN PHASE` and `--dc-correct I Q` cancel image and carrier leak; the values belong to one board and need a second receiver to measure
-  (the research branch [`feature/iq-stream`](https://github.com/jochenhammes/esp32-sdr-trx/tree/feature/iq-stream) has `scripts/iqair.py cal` for a PlutoSDR). On the tested board: `--iq-correct -0.0235 -0.0603`.
+  the carrier. `--iq-correct GAIN PHASE` and `--dc-correct I Q` cancel image and carrier leak. The values belong to one board; `scripts/iq_cal.py` measures them over
+  the air with a PlutoSDR as the receiver and prints the options (it transmits seven tones of 2 s). On the tested board: `--iq-correct -0.0235 -0.0603`.
+
+  ```sh
+  PYTHONPATH=/usr/lib/python3/dist-packages .venv/bin/python scripts/iq_cal.py --ppm 1.0      # from a source tree; needs libiio's Python bindings
+  ```
 * **The carrier drifts** more than in the polar mode: 2 kHz in the first 16 s from a cold start. With a thermal model file (see below) the change *during* a
   transmission is cancelled to within some tens of Hz from a cold start; after a short pause (2 to 15 s) it can reach **500 Hz**. The **starting frequency** is not
   corrected: it follows the board's temperature, so `--ppm` is right at one temperature only (seen: -290 to +650 Hz with the chip between 35 and about 45 C). A receiver
@@ -147,7 +151,7 @@ Measured with a PlutoSDR a short distance away, one board, 2350 MHz, image and l
 |---|---|
 | Two tones 700 + 1700 Hz, `--power -6` | third-order intermodulation -57 to -59 dBc, fifth-order -64 to -72 dBc, image -68 dBc or better |
 | Two tones, `--power 0` | third-order -50 dBc, fifth-order -55 dBc, image -48 to -52 dBc |
-| Carrier leak | -29 to -78 dBc, different from one transmission to the next |
+| Carrier leak | -29 to -65 dBc, different from one transmission to the next |
 | Other lines (single tone) | -51 dBc or weaker within ±800 kHz; nothing above -48 dBc from 2300 to 2500 MHz outside it (lines near 2426 MHz at that level are probably Bluetooth, not verified); second harmonic below -45 dBc, third not measured |
 | Power 5 to 45 kHz from the carrier, all together (in the recording, receiver noise included) | about -40 dB for constant-level signals (RTTY, PSK31), -31 dB for SSB speech (low average level) |
 | Data stream | no underrun, no late bank; between two banks of 409.6 us the signal has a hole of 350 ns |
@@ -203,7 +207,7 @@ than with the setting from a cold board).
 
 **Limits.** The frequency after the start still depends on the history of the board (a restart after a short pause begins 1 kHz lower than after a long rest on board 2); this is not in the model.
 Transmissions longer than 240 s were not measured (the model flattens out). The measurements use one PlutoSDR as the referee, whose own drift is in all the numbers. Two boards are a small sample.
-The research notes (`docs/research/FREQUENCY-DRIFT.md` on the research branch) hold the raw series.
+The research notes ([FREQUENCY-DRIFT.md](research/FREQUENCY-DRIFT.md)) hold the raw series.
 
 ## Power
 

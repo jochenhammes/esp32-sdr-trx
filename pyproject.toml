@@ -20,6 +20,9 @@ dev = ["scipy>=1.7", "pytest>=7"]
 espdr-rx = "espdr.cli_rx:main"
 espdr-tx = "espdr.cli_tx:main"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]   # not the archived research tests under docs/research
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

@@ -15,16 +15,17 @@ the host tools `espdr-rx` and `espdr-tx`, and their documentation. Most of the c
 Licences
 --------
 
-The source of this project is 0BSD (LICENSE), with one exception. The firmware images are built from this source and from parts of
+The source of this project is 0BSD (LICENSE), with the exceptions listed below. The firmware images are built from this source and from parts of
 ESP-IDF; what applies to them follows from that.
 
 | Part | Licence | Text |
 |---|---|---|
-| Host tools (`src/espdr`), documentation, and all firmware source except the file below | 0BSD | LICENSE |
+| Host tools (`src/espdr`), documentation, and all source not listed below | 0BSD | LICENSE |
 | `firmware/src/iq_stream.c`, `iq_stream.h` | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
 | The **transmitter image** (`tx.bin`, `esp32-sdr-trx-tx.bin`), which contains `iq_stream.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
 | ESP-IDF code inside both images, the PHY library `libphy.a`, and the second-stage bootloader and partition table (`bootloader.bin`, `partition-table.bin`), all Copyright Espressif Systems | Apache-2.0 | LICENSES/Apache-2.0.txt |
 | GCC support routines (libgcc) inside both images | GPL-3.0 with the GCC Runtime Library Exception | - |
+| Research archive, not built or shipped: `docs/research/archive/firmware/src/iq_ring.c` (follows NoModem, see below) and `docs/research/archive/src/espdr/lora_phy.py` (written for this project with Claude, its transmit chain ported from the sources of gr-lora_sdr, https://github.com/tapparelj/gr-lora_sdr, GPL-3.0) | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
 
 The receiver image contains no GPL code of this project.
 

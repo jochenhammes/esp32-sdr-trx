@@ -68,7 +68,7 @@ the frequency field of every record. It works for FM, SSB and RTTY alike, needs 
 **Tested on two boards, and the numbers belong to the board.** The two boards have the same crystal error and the same heating, but crystals with different turning points (47 C and 41 C) and a very different fast rise at the switch-on, so each board needs
 its own model; the first board's model helps the second one little. With its own model the change of the frequency over a transmission fell on board 1 from +700 to +2050 Hz to **+27 to +66 Hz** (45 and 120 s; +396 Hz at the worst) and on board 2
 from +2700 to +4400 Hz to **+107 to -323 Hz**; from a cold start (20 to 23 C) the excursion shrank from 4.6 kHz to 1.2 kHz on board 2. What remains: the first seconds after a cold start, and the dependence on how long the board rested before.
-Two boards are a small sample; the measurements are in [the transmitter guide, "Thermal drift"](docs/transmitter.md#thermal-drift---thermal) and on the research branch.
+Two boards are a small sample; the measurements are in [the transmitter guide, "Thermal drift"](docs/transmitter.md#thermal-drift---thermal) and in the [research notes](docs/research/FREQUENCY-DRIFT.md).
 
 **How to use it.** `--thermal auto` is the default: the correction runs if the board has a model file and is off otherwise, so a board without a model is never changed.
 
@@ -93,31 +93,13 @@ To get a model for your board, run `scripts/drift/ab_series.py`, `ab_analyse.py`
 | [espdr-rx](docs/espdr-rx.md), [espdr-tx](docs/espdr-tx.md) | command line reference (also `-h`) |
 | [How it works](docs/internals.md) | the time budget, the decimator, the USB stream, the transmit protocol and polar modulation |
 | [Research notes](docs/research/TX-RESEARCH.md) | how the transmitter was found out, with every measurement |
-| [Research branch `research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) | the raw I/Q transmit experiments (SRAM playback engine), with all test results and the research firmware; not part of the releases (the I/Q sessions of `--linear` came out of [`feature/iq-stream`](https://github.com/jochenhammes/esp32-sdr-trx/tree/feature/iq-stream)) |
+| [Research archive](docs/research/README.md) | I/Q playback engine, LoRa, carrier drift: every measurement and the research code |
 | [Releasing](docs/releasing.md) | for maintainers |
-
-## Research branch: raw I/Q transmit
-
-The branch [`research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) holds the experiments with the chip's I/Q playback engine (samples from SRAM to the transmit DAC at up to 80 Msps, found by h0m3us3r).
-**All test results are kept there**, not in this branch: the reproduction of the engine on two receivers, the transmit filter and image correction, level, intermodulation, the seam
-between buffers, phase noise, the streaming experiments that failed, and the resulting design. Start with
-[`docs/research/README.md`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx/docs/research/README.md) on that branch. It also contains a research-only firmware (`make -C firmware TX=1 IQTEST=1`) and a measurement script;
-neither is part of the releases. (The transmitter's `--linear` uses the engine; it came out of later work.)
 
 ## LoRa at 13 cm (research, not in the releases)
 
-The [research branch](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) shows that this board can send LoRa (chirp spread spectrum) in the amateur band, in two different ways. Details, measurements and code are there
-([README](https://github.com/jochenhammes/esp32-sdr-trx/blob/research/iq-tx/README.md), [log](https://github.com/jochenhammes/esp32-sdr-trx/blob/research/iq-tx/docs/research/LORA-IQ.md)); nothing of it is in `espdr-tx` or the releases yet.
-
-| | Technique | What it sends | Receiver used |
-|---|---|---|---|
-| **I/Q playback engine** | the chip's DAC plays complete samples from SRAM (up to 80 Msps) | short frames (up to about 400 us) in one buffer, at 4 or 8 MHz bandwidth; or longer frames written symbol by symbol at the real SX1280 bandwidths 0.8125 and 1.625 MHz | PlutoSDR |
-| **Polar modulation** (the ordinary transmitter, frequency steps 40 000 times a second) | `espdr-tx -m lora` in the research branch | narrow LoRa, up to 80 kHz bandwidth; SF5 to SF10 at 62.5 kHz | PlutoSDR and the **ESP32's own receiver** (250 ksps) |
-
-* **Works:** frames decode on the air in all of these. The decoder of pluto-tx (tested there against a Heltec V3) reads the narrow SF7 and SF8 frames the ESP32 sends; the ESP32's own receiver decodes SF7 to SF9 at 62.5 kHz sent by a PlutoSDR (the pluto-tx decoder agrees).
-* **Does not (yet):** no real LoRa chip was used as a receiver (SF5/SF6 and the wide bandwidths are not standard LoRa, so only our own receiver reads them); no 433/868 MHz, no LoRaWAN, Meshtastic or MeshCore network, only 13 cm; the symbol-by-symbol scheme loses about 5 dB of sensitivity; the ESP32's own receiver is at least 16 to 20 dB less sensitive than a PlutoSDR on narrow LoRa;
-  long frames (SF9 and up) need a receiver that follows the carrier's thermal drift; the numbers come from one or two boards and a PlutoSDR.
-* Transmitting needs an amateur radio licence (see the [transmitter guide](docs/transmitter.md)).
+Experiments showed that this board can send LoRa in the amateur band; nothing of it is in `espdr-tx` or the releases. The log with all measurements and limits is
+[docs/research/LORA-IQ.md](docs/research/LORA-IQ.md), the code is in the [research archive](docs/research/archive/README.md).
 
 ## Honest limits
 
@@ -135,5 +117,5 @@ transmitter, the tools and the documentation) were developed by Jochen Hammes wi
 documentation was measured. Not affiliated with or endorsed by Espressif.
 
 **Licences:** the source is Zero-Clause BSD ([LICENSE](LICENSE)) except `firmware/src/iq_stream.c`, which follows the stream mode of
-[NoModem](https://github.com/jonathanmuller/NoModem) by Jonathan Muller and is GPL-3.0-or-later. The **transmitter image is therefore GPL-3.0-or-later** as a whole,
+[NoModem](https://github.com/jonathanmuller/NoModem) by Jonathan Muller and is GPL-3.0-or-later (as are two files of the research archive). The **transmitter image is therefore GPL-3.0-or-later** as a whole,
 and both images contain Espressif code under Apache-2.0. Details and where the source of a release is: [NOTICE](NOTICE).
