@@ -13,7 +13,7 @@ document. This project uses both, on a plain dev board with a USB cable and no F
 * **Transmit** (`espdr-tx`): narrowband **FM** and **SSB (USB/LSB)** voice and **RTTY** in the 13 cm amateur band (2320 to 2450 MHz), from a WAV file, a pipe,
   a sound card or a text, with a cancellation of the carrier's thermal drift once the board has a model file (`--thermal`, using the chip's temperature sensor). It is an *experiment* that works: the chip's carrier is steered in frequency and amplitude by software (polar modulation),
   which needs no sample buffers and can run for as long as you like. The chip also has a raw I/Q playback engine (samples from SRAM at up to 80 Msps, found by
-  h0m3us3r and reproduced here, see [the research notes](docs/research/TX-RESEARCH.md#stage-6-raw-iq-transmit-confirmed-by-h0m3us3r-reported-not-yet-reproduced-here)); this transmitter does not use it yet. Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
+  h0m3us3r and reproduced here, see [the research notes](docs/research/TX-RESEARCH.md#stage-6-raw-iq-transmit-confirmed-by-h0m3us3r-reported-not-yet-reproduced-here)); the released transmitter does not use it, but a [research path](#research-raw-iq-transmit-any-mode) already streams I/Q with its amplitude through it. Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
 
 | | Receiver | Transmitter |
 |---|---|---|
@@ -93,16 +93,22 @@ To get a model for your board, run `scripts/drift/ab_series.py`, `ab_analyse.py`
 | [espdr-rx](docs/espdr-rx.md), [espdr-tx](docs/espdr-tx.md) | command line reference (also `-h`) |
 | [How it works](docs/internals.md) | the time budget, the decimator, the USB stream, the transmit protocol and polar modulation |
 | [Research notes](docs/research/TX-RESEARCH.md) | how the transmitter was found out, with every measurement |
-| [Research branch `research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) | the raw I/Q transmit experiments (SRAM playback engine), with all test results and the research firmware; not part of the releases |
+| [Research: I/Q with amplitude](docs/research/IQ-TX-RING.md) | the playback engine as a continuous transmitter for any narrow mode; all earlier experiments in [docs/research/](docs/research/README.md); not part of the releases |
 | [Releasing](docs/releasing.md) | for maintainers |
 
-## Research branch: raw I/Q transmit
+## Research: raw I/Q transmit, any mode
 
-The branch [`research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) holds the experiments with the chip's I/Q playback engine (samples from SRAM to the transmit DAC at up to 80 Msps, found by h0m3us3r).
-**All test results are kept there**, not in this branch: the reproduction of the engine on two receivers, the transmit filter and image correction, level, intermodulation, the seam
-between buffers, phase noise, the streaming experiments that failed, and the resulting design. Start with
-[`docs/research/README.md`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx/docs/research/README.md) on that branch. It also contains a research-only firmware (`make -C firmware TX=1 IQTEST=1`) and a measurement script;
-neither is part of the releases, and the transmitter in this branch does not use the engine.
+The chip's I/Q playback engine (samples from SRAM to the transmit DAC at up to 80 Msps, found by h0m3us3r) can send **any signal, amplitude included**.
+`espdr-tx -m iq --linear` takes complex baseband from a file or a pipe, the chip plays it without gaps over a ring of three SRAM banks (the method of
+[NoModem](https://github.com/jonathanmuller/NoModem)), and SSB, PSK31, RTTY, FreeDV and RADE made by pluto-tx came out decodable on a PlutoSDR (one board):
+
+* two-tone IM3 -57 dBc, image below -67 dBc after calibration, lines at -48 dBc or weaker,
+* with a receiver that follows the carrier's drift, every mode decoded like the original; **the drift in the first seconds (tens to hundreds of Hz) is
+  the open problem**, above all for PSK31 and FreeDV.
+
+It needs a research firmware that you build yourself (`make -C firmware TX=1 IQTEST=1 NARROWBAND=1 BUILD=build-iqs`); neither is part of the releases.
+How it works, how to run it and every number: [`docs/research/IQ-TX-RING.md`](docs/research/IQ-TX-RING.md); the way there:
+[`docs/research/README.md`](docs/research/README.md). One file of that firmware is GPL-3.0-or-later, see [NOTICE](NOTICE).
 
 ## Research: LoRa at 13 cm
 
@@ -132,4 +138,5 @@ Tools: `scripts/lora_iq/` (`run.py` engine schemes, `polar.py` scheme P, `esp_rx
 Built on [eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r, who found how to read the ESP32-S3's undocumented radio dump path and wrote the
 firmware around it; see [NOTICE](NOTICE). This project's additions (the on-chip decimator, USB stream, flash boot, the `rtl_tcp` bridge, the
 transmitter, the tools and the documentation) were developed by Jochen Hammes with Claude (Anthropic) as the coding assistant. Every number in the
-documentation was measured. Zero-Clause BSD licence ([LICENSE](LICENSE)). Not affiliated with or endorsed by Espressif.
+documentation was measured. Zero-Clause BSD licence ([LICENSE](LICENSE)), except `firmware/src/iq_ring.c` of the research firmware, which is
+GPL-3.0-or-later ([NOTICE](NOTICE)). Not affiliated with or endorsed by Espressif.

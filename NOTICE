@@ -12,4 +12,9 @@ flash boot, the rtl_tcp bridge, the experimental transmitter (frequency and ampl
 the host tools `espdr-rx` and `espdr-tx`, and their documentation. Most of the code and the documentation was written with Claude
 (Anthropic) as the coding assistant; every number in the documentation was measured.
 
+**One file is not 0BSD.** `firmware/src/iq_ring.c` (research: gap-free I/Q playback) follows the stream mode of NoModem by Jonathan Muller
+(https://github.com/jonathanmuller/NoModem, itself based on ESPARGOS esp-sdr) and is licensed GPL-3.0-or-later; the licence text is in
+`firmware/LICENSE.GPL-3.0`. It is compiled only into the research firmware (`make TX=1 IQTEST=1`), never into the images of the releases
+or the Python package. A research image that contains it may only be passed on under the terms of the GPL.
+
 The vendor PHY library (libphy.a) of ESP-IDF is linked at build time from an ESP-IDF v5.5 installation and is not part of this repository.

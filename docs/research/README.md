@@ -1,12 +1,12 @@
-# Research branch `research/iq-tx`: raw I/Q transmit on the ESP32-S3
+# Research: raw I/Q transmit on the ESP32-S3
 
-This branch collects the experiments with the chip's **I/Q playback engine**: a register block at `0x60033D64` that reads 32-bit words from capture bank 2 (`0x3FCD0000`) and feeds
+The experiments with the chip's **I/Q playback engine**: a register block at `0x60033D64` that reads 32-bit words from a capture bank and feeds
 the transmit DAC at 40 or 80 Msps. It was found and first measured by h0m3us3r (eSpDR [issue 3](https://github.com/h0m3us3r/eSpDR/issues/3)); everything here is our own
-reproduction and extension. **The product transmitter on `main` does not use the engine** and nothing on this branch is part of a release. All test results are written down in the files
+reproduction and extension. **The released transmitter does not use the engine.** All test results are written down in the files
 below; a result that is not in one of them was not measured.
 
-Status 2026-10-04: the engine is reproduced on two receivers (PlutoSDR, HackRF One) and characterised; refilling its buffer while it plays does not work on this chip; the product design
-is therefore limited to fixed buffers changed between bursts.
+Status: the engine streams I/Q from the host without gaps and any narrow mode can be sent ([IQ-TX-RING.md](IQ-TX-RING.md)). The earlier conclusion that
+this chip cannot refill buffers during playback held only for the bank being played.
 
 ## Where the results are
 
@@ -32,15 +32,17 @@ is therefore limited to fixed buffers changed between bursts.
 | Intermodulation | IM3 better than 48 dBc below peak 200 (noise-limited), 26 dBc at 260 |
 | Seam between re-triggers | pause 337 ns; counted as 27 extra samples in the tone phase it gives sidebands of -48 dBc; sharp and reproducible |
 | Phase noise | about -80 dBc/Hz at 2 kHz, -90 dBc/Hz from 20 to 300 kHz, -100 dBc/Hz at 1 MHz (Pluto and ESP together, upper bound) |
-| Refill while playing | **not usable**: CPU writes into the bank the engine reads are wrong in 4 to 12 % of the words (0 % with the engine idle), GDMA copies are wrong in 95 % and take 1 ms per buffer |
+| Refill the playing bank | **not usable**: CPU writes into the bank the engine reads are wrong in 4 to 12 % of the words (0 % with the engine idle), GDMA copies are wrong in 95 % and take 1 ms per buffer |
+| Refill the other banks | writes are correct (0 wrong words); a ring over banks 0 to 2 plays without gaps, I/Q from the host at 100 ksps ([IQ-TX-RING.md](IQ-TX-RING.md)) |
 | Crashes | granting bank 3 (`0x600C101C` bit 3) hangs the chip; the research firmware masks it |
 
 ## Reproducing
 
 * Firmware: `make -C firmware TX=1 IQTEST=1 NARROWBAND=1 IDF_PATH=... ESPTOOL="python -m esptool"` builds `firmware/build-iq/iq-source.bin` (research ops in `firmware/protocol/iqtest.h`, code in `firmware/src/radio.c` under `ESPDR_IQTEST`).
+* Streaming: build with `BUILD=build-iqs`, then `espdr-tx -m iq --linear` or `scripts/iqring.py`, `iqair.py`, `iqmake.py`, `iqcheck.py` ([IQ-TX-RING.md](IQ-TX-RING.md)).
 * Host: `scripts/iqtest.py` (run with the venv python and `PYTHONPATH=/usr/lib/python3/dist-packages` for `iio`); a PlutoSDR over Ethernet is the reference receiver (30.72 Msps at most), a HackRF the second.
 * **This transmits.** Use it only with a transmit permission that covers the frequencies, cabled or well attenuated; the lines it can emit are LO +- tone, the image, the third harmonic, and (for wide filters) anything out to LO +- 35 MHz.
 
 ## Open
 
-Harmonics and out-of-band emissions at the real operating level; absolute power; a burst mode for the product (design A in DESIGN-IQ-TX.md); whether the playback bank can be refilled in some other way.
+The carrier's drift in the first seconds; third harmonic; absolute power; a second board; the streaming transmitter as part of the product.

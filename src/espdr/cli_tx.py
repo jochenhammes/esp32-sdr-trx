@@ -51,7 +51,7 @@ def build_parser():
     main.add_argument("-f", "--freq", type=float, metavar="MHZ", help="carrier frequency in MHz (2320 .. 2450); required")
     main.add_argument("-m", "--mode", choices=("fm", "usb", "lsb", "rtty", "iq", "lora"), default="fm",
                       help="fm: narrowband FM; usb or lsb: single sideband; rtty: text as two-tone FSK; iq: a complex baseband signal "
-                           "with a constant envelope (M17, FSK, FM) from a file or a pipe, only its frequency is sent; lora (research): "
+                           "with a constant envelope (M17, FSK, FM) from a file or a pipe, only its frequency is sent (any signal with --linear); lora (research): "
                            "text as a LoRa frame of up to 80 kHz bandwidth, -f is its centre; for rtty, iq and lora the audio, FM and SSB "
                            "options and --duration do not apply (default fm)")
     src = p.add_argument_group("audio source")
@@ -107,14 +107,15 @@ def build_parser():
     lo.add_argument("--lora-sync", type=lambda v: int(v, 0), default=0x34, metavar="BYTE", help="sync word (default 0x34)")
     iqg = p.add_argument_group("IQ input (-m iq)")
     iqg.add_argument("--iq-rate", type=float, metavar="HZ", help="sample rate of the IQ input, at least the update rate; required with -m iq. "
-                                                                  "The signal is centred on -f; its envelope is ignored")
+                                                                  "The signal is centred on -f; its envelope is ignored unless --linear is given")
     iqg.add_argument("--iq-format", choices=sorted(iq.FORMATS), default="cf32", help="sample format of the IQ input: cf32 (float32 I and Q, "
                                                                                      "GNU Radio complex), cs16 or cs8 (default cf32)")
     iqg.add_argument("--iq-deviation", type=float, default=4000.0, metavar="HZ",
                      help="the largest frequency excursion of the signal, 0 .. 15000: the transmitter keeps this much of its +-19 kHz range free "
                           "when it moves the LO (default 4000, enough for M17)")
     iqg.add_argument("--linear", action="store_true", help="research: send the IQ input with its amplitude through the chip's I/Q engine "
-                     "(any mode, also SSB or PSK31; needs the research firmware, --image)")
+                     "(any mode, also SSB or PSK31). From a source tree: build the research firmware first, see "
+                     "docs/research/IQ-TX-RING.md")
     iqg.add_argument("--iq-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("GAIN", "PHASE"),
                      help="--linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I")
     iqg.add_argument("--dc-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("I", "Q"),

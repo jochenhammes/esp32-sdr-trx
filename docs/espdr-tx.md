@@ -31,10 +31,10 @@ what to send:
   -m, --mode {fm,usb,lsb,rtty,iq,lora}
                         fm: narrowband FM; usb or lsb: single sideband; rtty: text as two-tone
                         FSK; iq: a complex baseband signal with a constant envelope (M17, FSK, FM)
-                        from a file or a pipe, only its frequency is sent; lora (research): text
-                        as a LoRa frame of up to 80 kHz bandwidth, -f is its centre; for rtty, iq
-                        and lora the audio, FM and SSB options and --duration do not apply
-                        (default fm)
+                        from a file or a pipe, only its frequency is sent (any signal with
+                        --linear); lora (research): text as a LoRa frame of up to 80 kHz
+                        bandwidth, -f is its centre; for rtty, iq and lora the audio, FM and SSB
+                        options and --duration do not apply (default fm)
 
 audio source:
   -i, --input SOURCE    a WAV file, '-' for a pipe on stdin (a WAV stream or raw samples), or
@@ -98,7 +98,8 @@ LoRa (-m lora, research):
 
 IQ input (-m iq):
   --iq-rate HZ          sample rate of the IQ input, at least the update rate; required with -m
-                        iq. The signal is centred on -f; its envelope is ignored
+                        iq. The signal is centred on -f; its envelope is ignored unless --linear
+                        is given
   --iq-format {cf32,cs16,cs8}
                         sample format of the IQ input: cf32 (float32 I and Q, GNU Radio complex),
                         cs16 or cs8 (default cf32)
@@ -106,7 +107,8 @@ IQ input (-m iq):
                         keeps this much of its +-19 kHz range free when it moves the LO (default
                         4000, enough for M17)
   --linear              research: send the IQ input with its amplitude through the chip's I/Q
-                        engine (any mode, also SSB or PSK31; needs the research firmware, --image)
+                        engine (any mode, also SSB or PSK31). From a source tree: build the
+                        research firmware first, see docs/research/IQ-TX-RING.md
   --iq-correct GAIN PHASE
                         --linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I
   --dc-correct I Q      --linear: carrier leak correction of this board in DAC units

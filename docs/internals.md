@@ -177,7 +177,8 @@ conjugate it. Verified by moving a carrier 20 kHz up and seeing the raw tone mov
 ## The transmitter
 
 *(This transmitter does not use the chip's I/Q playback engine, which was found after this part had been written (see Stage 6 in
-[research/TX-RESEARCH.md](research/TX-RESEARCH.md)). Everything below was found out and measured step by step; the evidence is in the same file.)*
+[research/TX-RESEARCH.md](research/TX-RESEARCH.md)); the research path that does is described in [research/IQ-TX-RING.md](research/IQ-TX-RING.md).
+Everything below was found out and measured step by step; the evidence is in the first of these files.)*
 
 **What the chip offers.** The PHY library's test-tone mode switches on the transmit chain with an unmodulated carrier at the LO. Two things can be steered
 while it runs, and both are fast enough for voice:

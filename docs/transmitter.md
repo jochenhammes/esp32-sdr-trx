@@ -1,7 +1,7 @@
 # The transmitter: FM and SSB voice, RTTY and constant-envelope IQ signals from an ESP32-S3
 
 `espdr-tx` sends narrowband FM or single-sideband voice, or RTTY text, from an ESP32-S3 board on the 13 cm band (2320 to 2450 MHz). It uses the chip's Wi-Fi test tone, which can be steered in frequency and amplitude (polar modulation), and that is enough for voice and for RTTY.
-The chip also has an I/Q playback engine (see the research notes) that this transmitter does not use. This page is the user guide. The command line reference
+The chip also has an I/Q playback engine; only a [research path](#with-amplitude---linear-research) uses it. This page is the user guide. The command line reference
 is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals.md](internals.md), and every measurement is in
 [the research notes](research/TX-RESEARCH.md).
 
@@ -116,6 +116,22 @@ python3 scripts/m17_iq_make.py --wav speech.wav --src <your call sign> --out m17
 * **Latency:** the carrier comes on only when the chip's ring holds 4000 records (100 ms); the first 100 ms of the signal wait in it. Ending a transmission takes as long as the
   ring needs to play out (about 125 ms).
 * There is **no call sign added**: an M17 signal carries its own in the link setup frame (`--src` of the script); put it in whatever else you send, as the rules of your licence say.
+
+### With amplitude: `--linear` (research)
+
+`-m iq --linear` sends the input **with** its amplitude through the chip's I/Q playback engine, so SSB, PSK, FreeDV, RADE or any other signal a few
+kHz wide works. It is research: it needs a firmware that the releases do not contain, was measured on one board, and the carrier drifts by tens to
+hundreds of Hz in the first seconds of a transmission. It runs from a source tree only:
+
+```sh
+make -C firmware TX=1 IQTEST=1 NARROWBAND=1 BUILD=build-iqs IDF_PATH=~/esp/esp-idf      # once; ESP-IDF v5.5 and its Xtensa toolchain
+espdr-tx -f 2350 -m iq --linear -i signal.cf32 --iq-rate 96000 --power -6
+```
+
+`--iq-rate` must be at least the update rate (40 000). `--ppm` and `--thermal` apply; `--iq-deviation` and `--drift` do not. `--power 0` is the full
+input amplitude at the highest level where the DAC is still linear; -6 dB gave the cleanest spectrum. `--iq-correct` and `--dc-correct` remove this
+board's image and carrier leak (`scripts/iqair.py cal` measures them with a PlutoSDR). Method and measurements:
+[research/IQ-TX-RING.md](research/IQ-TX-RING.md). The identification is your signal's business, as everywhere.
 
 ## Thermal drift (`--thermal`)
 

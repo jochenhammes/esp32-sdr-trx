@@ -21,8 +21,16 @@ is GPL-3.0-or-later, unlike the rest of this repository. Publishing a firmware t
 
 ## Use
 
-    make -C firmware TX=1 IQTEST=1 NARROWBAND=1 BUILD=build-iqs IDF_PATH=... ESPTOOL=esptool
+From a source tree (the Python package does not contain this firmware). The build needs ESP-IDF v5.5 (headers and `libphy`) and its Xtensa toolchain
+on `PATH`; `espdr-tx` loads `firmware/build-iqs/iq-source.bin` into the board's RAM by itself, and a reset brings back what the flash holds.
+**It transmits:** use it only with a permission that covers the frequency.
+
+    export PATH=$HOME/.platformio/packages/toolchain-xtensa-esp-elf/bin:$PATH      # or ESP-IDF's export.sh
+    make -C firmware TX=1 IQTEST=1 NARROWBAND=1 BUILD=build-iqs IDF_PATH=$HOME/esp/esp-idf ESPTOOL=esptool
     espdr-tx -m iq --linear -f 2350 -i signal.cf32 --iq-rate 96000 --ppm 1.02 --iq-correct -0.0235 -0.0603
+
+The PlutoSDR scripts need `iio` (run them with `PYTHONPATH=/usr/lib/python3/dist-packages` in a venv); `iqmake.py` and `iqcheck.py` need
+[pluto-tx](https://github.com/jochenhammes/pluto-tx) installed and run with the system's Python.
 
 `--iq-correct`, `--dc-correct` and `--ppm` belong to the board; `scripts/iqair.py cal` measures the first two with a PlutoSDR.
 `scripts/iqmake.py` writes pluto-tx's baseband for a mode to a file, `scripts/iqair.py send` transmits and records it, `scripts/iqcheck.py` compares
