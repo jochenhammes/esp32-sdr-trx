@@ -20,7 +20,7 @@ document. This project uses both, on a plain dev board with a USB cable and no F
 | Board | Receive | Transmit | Firmware |
 |---|---|---|---|
 | **ESP32-S3** with two USB ports | yes | FM, SSB, RTTY, IQ (also `--linear`), thermal drift correction | in the releases, loaded into RAM by the tools |
-| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, experimental; no `--linear`; drift correction only with a model of the board | build and flash it yourself: [firmware-c3](firmware-c3/README.md) |
+| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, IQ (also `--linear`), experimental; drift correction only with a model of the board | build and flash it yourself: [firmware-c3](firmware-c3/README.md) |
 
 The ESP32-C3 is not in a release yet: take the tools and the firmware from the source. Its transmitter is weaker than that of the S3 (more frequency
 drift, less suppression of the unwanted sideband); the measurements are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the
@@ -116,7 +116,7 @@ Experiments showed that this board can send LoRa in the amateur band; nothing of
 
 ## Honest limits
 
-* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction.
+* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction. `-m iq --linear` has an [open fault](docs/research/C3-TX.md#open-fault-the-amplifier-overdriven): twice the signal was badly distorted.
 * Tested on **one** board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment.
   Windows and macOS are untested. Reports from other boards are welcome (issue template *Board / hardware report*).
 * The transmitter's power is **not calibrated** (an estimate: some microwatts at the antenna of a dev board), its harmonics and spurious
@@ -130,6 +130,6 @@ firmware around it; see [NOTICE](NOTICE). This project's additions (the on-chip 
 transmitter, the tools and the documentation) were developed by Jochen Hammes with Claude (Anthropic) as the coding assistant. Every number in the
 documentation was measured. Not affiliated with or endorsed by Espressif.
 
-**Licences:** the source is Zero-Clause BSD ([LICENSE](LICENSE)) except `firmware/src/iq_stream.c`, which follows the stream mode of
+**Licences:** the source is Zero-Clause BSD ([LICENSE](LICENSE)) except `firmware/src/iq_stream.c` and its ESP32-C3 port `firmware-c3/main/iq_stream_c3.c`, which follow the stream mode of
 [NoModem](https://github.com/jonathanmuller/NoModem) by Jonathan Muller and is GPL-3.0-or-later (as are two files of the research archive). The **transmitter image is therefore GPL-3.0-or-later** as a whole,
 and both images contain Espressif code under Apache-2.0. Details and where the source of a release is: [NOTICE](NOTICE).

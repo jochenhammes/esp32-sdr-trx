@@ -22,6 +22,8 @@ ESP-IDF; what applies to them follows from that.
 |---|---|---|
 | Host tools (`src/espdr`), documentation, and all source not listed below | 0BSD | LICENSE |
 | `firmware/src/iq_stream.c`, `iq_stream.h` | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
+| `firmware-c3/main/iq_stream_c3.c`, `iq_stream_c3.h` (the port of the two above to the ESP32-C3) | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
+| The **ESP32-C3 image** that you build from `firmware-c3/`, which contains `iq_stream_c3.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
 | The **transmitter image** (`tx.bin`, `esp32-sdr-trx-tx.bin`), which contains `iq_stream.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
 | ESP-IDF code inside both images, the PHY library `libphy.a`, and the second-stage bootloader and partition table (`bootloader.bin`, `partition-table.bin`), all Copyright Espressif Systems | Apache-2.0 | LICENSES/Apache-2.0.txt |
 | GCC support routines (libgcc) inside both images | GPL-3.0 with the GCC Runtime Library Exception | - |

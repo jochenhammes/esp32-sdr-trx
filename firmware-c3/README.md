@@ -1,6 +1,6 @@
 # ESP32-C3 transmitter (experimental)
 
-FM, SSB and RTTY on an ESP32-C3 board with the ordinary `espdr-tx`. No receiver. Transmitting takes an amateur radio licence; see
+FM, SSB, RTTY and I/Q (also with amplitude, `-m iq --linear`) on an ESP32-C3 board with the ordinary `espdr-tx`. No receiver. Transmitting takes an amateur radio licence; see
 [the transmitter guide](../docs/transmitter.md) first, and [docs/research/C3-TX.md](../docs/research/C3-TX.md) for what was measured
 (in particular the frequency drift, and the model file that corrects part of it).
 
@@ -14,3 +14,9 @@ espdr-tx -f 2350 -m usb -i speech.wav
 
 The package's firmware images are for the ESP32-S3; `espdr-tx` sees that it talks to a C3 and leaves its firmware alone.
 With an S3 plugged in as well, name the board with `--port`.
+
+A `sdkconfig` left from an earlier build must be deleted first: the I/Q sessions need the settings of `sdkconfig.defaults` (they are refused
+if the memory layout does not allow them). `idf.py -B build-probe -DC3_PROBE=1 build` makes the research build with register access
+([main/probe.h](main/probe.h)).
+
+Licence: the image as a whole is GPL-3.0-or-later (`main/iq_stream_c3.c`, after NoModem by Jonathan Muller); the other files here are 0BSD.

@@ -12,8 +12,22 @@ Code: `firmware-c3/`. The host tool is the ordinary `espdr-tx`.
 | SSB, two tones 700 + 1900 Hz, carrier 0 | unwanted sideband -38 / -43 dB, IM3 -36 / -31 dB (`--ssb-delay 1`, the default) | 61 to 63 dB, IM3 33 dB |
 | underruns / late updates | 0 / 0 (2 late updates in one of the runs) | |
 
-`-m iq` uses the same records as FM and RTTY but was not measured on the C3. There is no receiver and no `--linear`. The thermal correction works with a model of the board, less well than on the S3 ([below](#correction)).
+M17 through `-m iq` works too ([below](#m17)). There is no receiver. The thermal correction works with a model of the board, less well than on the S3 ([below](#correction)).
+I/Q with amplitude (`-m iq --linear`) works too, [at the end](#iq-with-amplitude---linear).
 Power, harmonics and spurious emissions were not measured.
+
+## M17
+
+`espdr-tx -m iq` (the polar path, not `--linear`) with a 13 s signal from `scripts/m17_iq_make.py`, 2350 MHz, `--ppm 35`, a HackRF a short
+distance away, decoded with `scripts/m17_iq_check.py` (the receive chain of pluto-tx):
+
+| runs | `--thermal` | link setup frames | voice | signal against the dial during the 13 s |
+|---|---|---|---|---|
+| 3 | auto (the board's model) | 54, 54, 54 | 13.00 s each | +0.3 to +1.3 kHz |
+| 2 | off | 54, 54 | 13.00 s each | from +1 kHz down to -1.3 kHz |
+
+The file itself, without a radio, gives the same 54 frames and 13.00 s. The decoder removes the average offset over 0.1 s, so it follows the drift.
+Not tested: a weak signal, another receiver, a start from cold (the chip was at 52 to 54 C).
 
 ## Frequency drift
 
@@ -97,3 +111,80 @@ What differs:
 The default of 1 stays: it has the lowest strongest spur.
 
 (Found on the way, independent of the C3: `--ssb-delay` of 4 or more makes the SSB modulator fail with a shape error.)
+
+## IQ with amplitude (`--linear`)
+
+The C3 has the S3's playback engine (register `0x60033D64`, 40 Msps), so `espdr-tx -m iq --linear` sends amplitude and phase. Code:
+`firmware-c3/main/iq_stream_c3.c` (GPL-3.0-or-later, like the S3's). No call sign is added.
+
+### How the engine is fed
+
+Found with the research build (`idf.py -DC3_PROBE=1`, `probe.h`):
+
+* Register `0x600C1020` (`SENSITIVE_INTERNAL_SRAM_USAGE_3`) bits 2:0 give the engine one of the 128 KiB SRAM blocks; it plays 16384 words from
+  the block's start: 2 is `0x3FCA0000`, 4 is `0x3FCC0000`. Bit 3 selects the block's upper half. The engine follows the register while it plays.
+* **While the engine plays, the CPU cannot use that whole block**: writes are lost and reads are wrong. With bit 3 set, the CPU's accesses to the
+  lower half go to the upper one.
+* So there are two banks (the S3 has three). The sample ring and the stack lie in the lowest 128 KiB; for that, Wi-Fi and FreeRTOS code that need
+  not be in RAM was moved to the flash (`sdkconfig.defaults`).
+* One bank takes exactly 65536 CPU cycles (409.6 us); the next is started to the cycle, 56 cycles later (350 ns of nothing). Filling a bank takes
+  53059 cycles with a new I/Q value every 16 words (2.5 MHz; the S3 has 5 MHz).
+
+### Measured
+
+One board, 2350 MHz, `--ppm 35`, PlutoSDR (and HackRF) a short distance away, **no image or leak correction**.
+
+| two tones 700 + 1900 Hz | C3, `--power 0` | C3, `--power -6` | S3 (corrected, 700 + 1700 Hz), 0 / -6 |
+|---|---|---|---|
+| third-order intermodulation | -42 dB | -51 to -53 dB | -50 / -57 to -59 dB |
+| fifth-order | -54 to -56 dB | -57 to -63 dB | -55 / -64 to -72 dB |
+| image | -56 to -74 dB | -57 to -67 dB | -48 to -52 / -68 dB or better |
+| carrier leak | -41 to -68 dB | -56 to -59 dB | -29 to -65 dB |
+
+The C3 needs no `--iq-correct` for this. Image and leak differ from one transmission to the next (in twenty sessions with the HackRF the leak was
+-33 to -58 dB).
+
+Other lines with a single tone at 3 kHz, `--power 0`, against it:
+
+| where | level | |
+|---|---|---|
+| +15 kHz | -46 dB | |
+| +-317 kHz | -47 to -48 dB | not in the polar mode |
+| +-2.5 MHz | -57 to -58 dB | the steps of the 2.5 MHz sample hold |
+| +40 MHz (2390 MHz) | -44 dB | the polar mode has it too |
+| -40, +-80 MHz (2310, 2270, 2430 MHz) | -55 to -56 dB | the polar mode has them too. **2310 and 2270 MHz are outside the amateur band**; at some microwatts of carrier they are nanowatts |
+
+The second harmonic was not found above the receiver's noise (not calibrated). Power was not measured.
+
+| SSB, a speech-like signal (61 tones, 300 to 2700 Hz), HackRF | error against the ideal single sideband |
+|---|---|
+| polar, `-m usb --carrier 0` | -15 dB |
+| `--linear`, `--power 0` | -29 dB |
+| `--linear`, `--power -6` | -26 dB |
+
+The carrier's drift was followed in the analysis: an ordinary receiver does not do that. RTTY (the same 20 words, one run each): 20 decoded in
+the polar mode, 16 with `--linear` (drift correction off in that run).
+
+A 90 s session had no underrun and no late bank. With `espdr-tx` killed, the signal was gone within 0.1 s and the next session ran.
+
+The thermal correction works here too, with the model of the polar mode (`--thermal auto` uses the board's model file, as on the S3). One 60 s
+tone each, start 45.9 and 47.9 C, frequency against the dial:
+
+| after | 2 s | 5 s | 10 s | 20 s | 40 s | 55 s |
+|---|---|---|---|---|---|---|
+| `--thermal off` | +3203 | +1829 | +2 | -1476 | -515 | +937 |
+| corrected | +1375 | +1850 | +1438 | +908 | +727 | +622 |
+
+### Open fault: the amplifier overdriven
+
+Twice, each time in the first `--linear` session after flashing a changed image, two tones came out badly distorted (third-order
+intermodulation -7 dB and -1 dB instead of -42 dB). The recording that was kept (-1 dB; the next session, at `--power -6`, still had -32 dB
+instead of -51 dB) shows a saturated amplifier: 4 to 5 dB more output than usual, the output amplitude rising too steeply, folding back above
+65 % of the input, and 80 degrees of phase change over the range. Nothing reports it (no underrun, no late bank).
+
+The cause is not known. It did not come back in 34 further first sessions after restarts and flashes (one of them had 0.2 s of distortion at
+normal level). A likely place is the gain that the radio library leaves after its calibration at every start: on the C3 the gain code that the
+S3's method passes hardly changes the level (70 to 118: under 1 dB), and between normal starts the level differs by up to 0.8 dB. The polar
+modes send a constant or slowly changing level and were not seen to be affected; this was not tested with an overdriven start.
+
+**Look at your signal before you rely on `--linear` on the C3.**
