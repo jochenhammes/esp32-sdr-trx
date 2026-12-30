@@ -2,9 +2,12 @@
 """Fit the thermal drift model (espdr.thermal) to measured carriers, also to transmissions that were already corrected (their correction is added back).
 
 usage: fit_thermal.py [--skip NAME_PART ...] OUT_MODEL.json  ab1.json[@MODEL_USED.json] [ab2.json ...] [--series drift-series.json] [--per-run-offset] [--fixed k=19.1,t0=47.7]
+       [--bounds t0=25:90,t_inf=55:110] [--idle 47]
        fit_thermal.py --eval MODEL.json  ab1.json ... [--series ...]      (no fit: the residuals of a model, with the offset it contains)
 A recording made with --thermal needs the model that was in use then (FILE@MODEL.json, a JSON of espdr.thermal.DEFAULT names; default: the current one).
 Prints the parameters and, for every transmission, the residual before and after the fit.
+The limits of the parameters are those of an ESP32-S3. An ESP32-C3 gets much warmer while it transmits: give wider ones with --bounds, and its
+idle temperature with --idle (it goes into the model file and is what --thermal nominal assumes).
 """
 import json
 import sys
@@ -72,12 +75,20 @@ def main():
     else:
         out = argv.pop(0)
     series, files, per_run, fixed, skip = [], [], False, {}, []
+    idle, starts = thermal.DEFAULT["idle"], list(STARTS)
     while argv:
         a = argv.pop(0)
         if a == "--series":
             series.append(argv.pop(0))
         elif a == "--skip":
             skip.append(argv.pop(0))
+        elif a == "--idle":
+            idle = float(argv.pop(0))
+        elif a == "--bounds":
+            for kv in argv.pop(0).split(","):
+                name, lim = kv.split("=")
+                BOUNDS[name] = tuple(float(x) for x in lim.split(":"))
+            starts += [dict(t0=float(t0), t_inf=float(np.mean(BOUNDS["t_inf"])), tau_chip=tau) for t0 in np.linspace(*BOUNDS["t0"], 5) for tau in (30.0, 100.0)]
         elif a == "--per-run-offset":
             per_run = True
         elif a == "--fixed":
@@ -130,7 +141,7 @@ def main():
         return np.concatenate([r["f"] - model(p, r) - (x[len(free) + i] if per_run else 0.0) for i, r in enumerate(pts)])
 
     best = None
-    for st in STARTS:
+    for st in starts:
         for k0 in (10.0, 40.0):
             xs = list(x0)
             for name, v in dict(st, k=k0).items():
@@ -151,7 +162,7 @@ def main():
         print(f"{r['name']:16s} {r['Ts']:5.1f} {np.std(before):11.0f} {np.std(after):10.0f}")
     allr = resid(best.x)
     print(f"all points: rms {np.std(np.concatenate([r['f'] for r in pts])):.0f} Hz before (spread), {np.sqrt(np.mean(allr ** 2)):.0f} Hz after the fit")
-    json.dump({k: float(v) for k, v in p.items()} | {"idle": thermal.DEFAULT["idle"]}, open(out, "w"), indent=1)
+    json.dump({k: float(v) for k, v in p.items()} | {"idle": idle}, open(out, "w"), indent=1)
 
 
 if __name__ == "__main__":
