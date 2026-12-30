@@ -762,13 +762,14 @@ uint32_t radio_tx_run(void)
 
 extern void phy_txtone_start(int mhz, int offset, int power);
 extern int txtone_linear_pwr(void);
+extern unsigned iq_ring_op(unsigned op, uint32_t arg, uint32_t *value); /* iq_ring.c */
 
 static struct {
     bool begun, keyed;
     int32_t rot_cos, rot_sin, rot2_cos, rot2_sin, pre_g, pre_p;
     uint32_t st_g, st_inc, st_inc2;
-    uint32_t addr, ms, last_op, play_bits, ld_pos, gap_us, ld_i, ld_tgt;
-} iq = {.ms = 100, .play_bits = 16383u | (1u << 15)};
+    uint32_t addr, ms, last_op, play_bits, ld_pos, gap_us, ld_i, ld_tgt, bank;
+} iq = {.ms = 100, .play_bits = 16383u | (1u << 15), .bank = 2};
 
 static void iq_end(void)
 {
@@ -792,7 +793,7 @@ void radio_iq_watchdog(void)
 
 static uint32_t iq_fill(unsigned amp, unsigned mode)
 {
-    volatile uint32_t *bank2 = (volatile uint32_t *)IQ_BANK2;
+    volatile uint32_t *bank2 = (volatile uint32_t *)(0x3FCB0000u + iq.bank * 0x10000u); /* the target bank, 2 unless IQ_OP_BANK says otherwise */
     int64_t zr = (int64_t)amp << 20, zi = 0; /* Q20 */
     int64_t ur = (int64_t)(amp / 2) << 20, ui = 0, vr = (int64_t)(amp / 2) << 20, vi = 0; /* IQ_MODE_TWO */
     for (unsigned n = 0; n < IQ_WORDS; n++) {
@@ -1179,6 +1180,19 @@ unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value)
     iq.last_op = cpu_cycles();
     if (op != IQ_OP_BEGIN && op != IQ_OP_END && op != IQ_OP_KEY_RAW && op < IQ_OP_ADDR && !iq.begun && op != IQ_OP_ROT_COS && op != IQ_OP_ROT_SIN && op != IQ_OP_MS)
         return CTL_NOT_READY;
+    if (op == IQ_OP_BANK) {
+        if (arg > 2)
+            return CTL_BAD_ARGUMENT;
+        iq.bank = arg;
+        return CTL_OK;
+    }
+    if (op >= IQ_OP_RSET && op <= IQ_OP_CWBITS) {
+        if ((op == IQ_OP_RING || op == IQ_OP_CHECK) && !iq.keyed)
+            return CTL_NOT_READY;
+        unsigned st = iq_ring_op(op, arg, value);
+        iq.last_op = cpu_cycles();
+        return st;
+    }
     switch (op) {
     case IQ_OP_BEGIN: {
         iq_end();

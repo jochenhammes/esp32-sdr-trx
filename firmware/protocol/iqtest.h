@@ -51,6 +51,24 @@
                               value: bits 15:0 cycles of the last window copy, bits 31:16 triggers that came late */
 #define IQ_OP_LPAR 91      /* arg: index << 24 | value. 0: w (window words), 1: os_q8 (words per chip * 256), 2: lp (words played per symbol), 3: tc (symbol period in CPU cycles at 240 MHz),
                               4: reps, 5: engine bits (bit 15 = 80 Msps; count is set here), 6: ov (CPU cycles of fixed cost per symbol, default 400; unused) */
+/* gap-free playback over the three banks (src/iq_ring.c) */
+#define IQ_OP_BANK 92    /* arg: bank 0..2 that IQ_OP_FILL writes (default 2) */
+#define IQ_OP_RSET 93    /* arg: index << 24 | value, index IQ_RSET_* */
+#define IQ_OP_RINC 94    /* arg: NCO phase increment per 40 MHz sample, 2^32 = 40 MHz (two's complement) */
+#define IQ_OP_RING 95    /* play banks 0, 1, 2, 0, ... at 40 Msps for IQ_RSET_MS; value: banks played */
+#define IQ_OP_RSTAT 96   /* arg 0: banks played, 1: armed late, 2: previous bank not done at arming, 3: smallest slack in cycles, 4: longest refill in cycles */
+#define IQ_OP_CHECK 97   /* arg: bits 1:0 playing bank, 5:4 written bank, 31:8 seed; value: wrong words after the CPU wrote while the engine played */
+#define IQ_OP_CWBITS 98  /* arg: the next 32 keying units of the identification, bit 0 first */
+
+#define IQ_RSET_SEAM 0     /* CPU cycles from the end of one bank to the start of the next (default 84) */
+#define IQ_RSET_GAP_Q8 1   /* the same hole as the tone generator counts it, in samples, Q8 (default 14 << 8) */
+#define IQ_RSET_AMP 2      /* tone amplitude 0..500 of 511 */
+#define IQ_RSET_REFILL 3   /* 1: the CPU rewrites every finished bank, 0: the three banks are replayed as they are */
+#define IQ_RSET_WORDS 4    /* words per bank, a multiple of 8 */
+#define IQ_RSET_MS 5       /* duration, 1 .. 65000 */
+#define IQ_RSET_CW_UNIT 6  /* banks per keying unit */
+#define IQ_RSET_CW_CLEAR 7 /* forget the keying pattern */
+
 #define IQ_OP_PBUS_RD 63 /* arg: block << 4 | index; value: the analog bus register (9 bits) */
 #define IQ_OP_PBUS_WR 64 /* arg: value << 8 | block << 4 | index */
 #define IQ_OP_KEY2 62  /* like IQ_OP_KEY but with the PHY's phy_txtone_start(mhz, 0, power): arg bits 15:0 mhz, 23:16 power, 31:24 bank grant */
