@@ -19,7 +19,8 @@ BRIDGES = {(0x1A86, 0x55D3), (0x1A86, 0x7523), (0x1A86, 0x55D4), (0x10C4, 0xEA60
            (0x0403, 0x6014)}
 NATIVE = (0x303A, 0x1001)
 
-CTL_BUILD_NARROWBAND, CTL_BUILD_TX, CTL_BUILD_TX_IQ = 1, 2, 4   # CTL_INFO argument 3 (firmware/protocol/control.h)
+CTL_BUILD_NARROWBAND, CTL_BUILD_TX, CTL_BUILD_TX_IQ, CTL_BUILD_C3 = 1, 2, 4, 8   # CTL_INFO argument 3 (firmware/protocol/control.h)
+last_flags = 0      # build flags of the firmware that ensure() found (0: unknown)
 RX, TX = "rx", "tx"
 
 
@@ -54,7 +55,7 @@ def find_native(hint=None):
         return hint
     found = native_ports()
     if len(found) > 1:
-        raise BoardError(f"several ESP32-S3 boards found ({', '.join(found)}); choose one with --port")
+        raise BoardError(f"several ESP32 boards (S3 or C3) found on native USB ({', '.join(found)}); choose one with --port")
     return found[0] if found else None
 
 
@@ -137,21 +138,27 @@ def _esptool(args, what):
                          f"(a terminal, ModemManager, another espdr tool) holds it. Run again with -v for the full output.")
 
 
-def _wait_native(timeout=10.0):
+def _without(ports, others):
+    """`ports` without those of other boards (`others` as os.path.realpath names)."""
+    return [p for p in ports if os.path.realpath(p) not in others]
+
+
+def _wait_native(timeout=10.0, others=()):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        found = native_ports()
+        found = _without(native_ports(), others)
         if found:
             return found[0]
         time.sleep(0.3)
     return None
 
 
-def load_ram(kind, bridge=None, native=False, image=None, log=print):
-    """Loads the image into the chip's RAM and waits for the native port; returns its device name."""
+def load_ram(kind, bridge=None, native=False, image=None, log=print, others=()):
+    """Loads the image into the chip's RAM and waits for the native port; returns its device name. `others` are the native ports of
+    other boards that are plugged in (os.path.realpath names): none of them is taken for the loaded one."""
     path = image_path(kind, image)
     if native:
-        found = native_ports()
+        found = _without(native_ports(), others)
         if len(found) != 1:
             raise BoardError("expected exactly one ESP32-S3 on its native USB port (303a:1001); hold BOOT, tap RESET, and try again")
         port, before = found[0], "usb-reset"
@@ -164,7 +171,7 @@ def load_ram(kind, bridge=None, native=False, image=None, log=print):
         before = "default-reset"
     log(f"loading the {'transmitter' if kind == TX else 'receiver'} firmware into RAM through {port} (about 8 s) ...")
     _esptool(["--port", port, "--before", before, "--after", "no-reset", "--no-stub", "load-ram", str(path)], "loading the image")
-    native_port = _wait_native()
+    native_port = _wait_native(others=others)
     if not native_port:
         raise BoardError("the image was loaded, but no native USB port (303a:1001) appeared. Connect the board's native USB port "
                          "too, not only the UART port.")
@@ -220,12 +227,24 @@ def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, 
 
     load: "auto" loads when another firmware (or none) answers, "never" only checks, "always" loads in any case.
     need: build flags (CTL_BUILD_*) that the firmware must have besides; one without them is replaced."""
+    global last_flags
+    last_flags = 0
     found = find_native(port)
     state = None
-    if found and load != "always":
+    if found:
         flags = probe(found)
+        if flags is not None and flags & CTL_BUILD_C3:
+            # an ESP32-C3: its firmware is in its flash, and the images of this package are not for it
+            if kind != TX:
+                raise BoardError(f"{found} is an ESP32-C3 with the transmitter firmware (firmware-c3); it has no receiver")
+            if flags & need != need:
+                raise BoardError(f"the ESP32-C3 on {found} cannot do this (no I/Q sessions, --linear)")
+            last_flags = flags
+            return found
+    if found and load != "always":
         state = kind_of(flags)
         if state == kind and flags & need == need:
+            last_flags = flags
             return found
         if state == kind and load == "never":
             raise BoardError("the running firmware is too old for this; run without --no-load to replace it")
@@ -236,8 +255,14 @@ def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, 
         raise BoardError(f"{what}; run without --no-load to load the right firmware")
     if state and state != kind:
         log(f"the {'transmitter' if state == TX else 'receiver'} firmware is running; replacing it")
-    new = load_ram(kind, bridge=bridge, native=native, image=image, log=log)
+    # With a port named, other boards may be plugged in (an ESP32-C3 has the same USB id): while this one restarts they would be the
+    # only native ports there are.
+    present = native_ports()
+    others = {os.path.realpath(p) for p in present} - {os.path.realpath(found or "")} if len(present) > 1 else set()
+    new = load_ram(kind, bridge=bridge, native=native, image=image, log=log, others=others)
     flags = probe(new, timeout=3.0)
+    if flags is not None and flags & CTL_BUILD_C3:
+        raise BoardError(f"{new} is an ESP32-C3, not the board that was just loaded; unplug it, or name the S3's native port with --port")
     if kind_of(flags) != kind:
         raise BoardError(f"the {kind} firmware was loaded, but {new} does not answer as one. Unplug and replug the board and try again.")
     if flags & need != need:

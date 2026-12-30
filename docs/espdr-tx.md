@@ -114,8 +114,8 @@ session:
   --thermal-model FILE  JSON file with the thermal model's numbers of this board (see
                         espdr.thermal.DEFAULT and scripts/drift/fit_thermal.py); without it
                         'sensor' and 'nominal' use the built-in numbers of the first tested board
-  --drift HZ            thermal frequency drift to cancel at switch-on, measured on one board
-                        (default 210; 0 = off)
+  --drift HZ            thermal frequency drift to cancel at switch-on, measured on one S3 board
+                        (default 210, on an ESP32-C3 0; 0 = off)
   --dry-run             show the settings and send nothing (the board is not touched)
   --accept-licence      confirm the notice that is printed (needed once)
   -q, --quiet           no progress line

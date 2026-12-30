@@ -24,9 +24,21 @@ AUDIO_RATE = 8000
 GAIN_CURVE = [(127, 0.0), (124, 1.32), (121, 1.94), (118, 2.79), (115, 3.82), (112, 4.74), (109, 5.22), (106, 6.05), (103, 7.03),
               (100, 8.05), (97, 8.79), (94, 9.78), (91, 10.56), (88, 11.57), (85, 12.26), (82, 13.07), (79, 13.91), (76, 14.76),
               (73, 15.51), (70, 16.33), (67, 17.12), (64, 17.90)]
-_CODES = np.array([c for c, _ in GAIN_CURVE][::-1], dtype=float)     # 64 .. 127
-_DB = np.array([d for _, d in GAIN_CURVE][::-1], dtype=float)        # 17.9 .. 0
-RANGE_DB = float(_DB[0])
+# The same for the ESP32-C3 (firmware-c3), measured with a HackRF (docs/research/C3-TX.md): the same branch, 15.6 dB of range.
+GAIN_CURVE_C3 = [(127, 0.0), (124, 1.20), (121, 1.72), (118, 2.19), (115, 3.11), (112, 3.89), (109, 4.36), (106, 5.08), (103, 5.84),
+                 (100, 6.78), (97, 7.32), (94, 8.16), (91, 8.91), (88, 9.73), (85, 10.30), (82, 11.10), (79, 11.80), (76, 12.56),
+                 (73, 13.25), (70, 14.01), (67, 14.82), (64, 15.63)]
+
+
+def use_gain_curve(curve=GAIN_CURVE):
+    """Selects the board's gain curve for the modulators made from now on."""
+    global _CODES, _DB, RANGE_DB
+    _CODES = np.array([c for c, _ in curve][::-1], dtype=float)     # 64 .. 127
+    _DB = np.array([d for _, d in curve][::-1], dtype=float)        # strongest .. 0
+    RANGE_DB = float(_DB[0])
+
+
+use_gain_curve()
 
 
 def peak_code(power_db):

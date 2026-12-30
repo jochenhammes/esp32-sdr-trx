@@ -44,6 +44,7 @@
 #define CTL_BUILD_NARROWBAND 1 /* the FPGA-free receiver */
 #define CTL_BUILD_TX 2         /* contains the experimental transmitter (protocol/transmit.h) */
 #define CTL_BUILD_TX_IQ 4      /* the transmitter also takes I/Q sessions (TX_OP_IQ_BEGIN) */
+#define CTL_BUILD_C3 8         /* the ESP32-C3 transmitter (firmware-c3): no receiver, no I/Q sessions, its own gain curve */
 #define CTL_SAFE 2   /* abort any activity and release every link output */
 #define CTL_STATUS 3 /* arg: statistic index (ESP_STAT_* / FPGA_STAT_*) */
 

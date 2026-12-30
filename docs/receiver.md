@@ -1,5 +1,7 @@
 # The receiver: an ESP32-S3 SDR with no FPGA
 
+**ESP32-S3 only.** The ESP32-C3 is supported for transmitting, not for receiving.
+
 A 250 or 333 ksps, 2.4 GHz software-defined receiver that needs **one ESP32-S3 board and a USB cable**. The ESP32-S3 samples the I/Q output of its
 own Wi-Fi receiver at 16 Msps, decimates it on the chip, and streams the result over USB. `espdr-rx` makes it look like an `rtl_tcp` server, so
 **SDR++** and other programs can use it as a receiver.

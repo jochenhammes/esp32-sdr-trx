@@ -1,4 +1,4 @@
-# esp32-sdr-trx: a software-defined transceiver from one ESP32-S3 board
+# esp32-sdr-trx: a software-defined transceiver from one ESP32 board (ESP32-S3; ESP32-C3 transmit only)
 
 ![SDR++ receiving the ESP32-S3's own single-sideband voice transmission, recorded with a HackRF](docs/images/esp32-SSB-transmit.png)
 
@@ -14,6 +14,19 @@ document. This project uses both, on a plain dev board with a USB cable and no F
   a sound card or a text, with a cancellation of the carrier's thermal drift once the board has a model file (`--thermal`, using the chip's temperature sensor). It is an *experiment* that works: the chip's carrier is steered in frequency and amplitude by software (polar modulation),
   which needs no sample buffers and can run for as long as you like. `-m iq --linear` uses the chip's I/Q playback engine instead (samples from SRAM, found by
   h0m3us3r; streaming method after [NoModem](https://github.com/jonathanmuller/NoModem)) and sends amplitude too: [how it performs](docs/transmitter.md#iq-with-amplitude---linear-experimental). Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
+
+## Supported boards
+
+| Board | Receive | Transmit | Firmware |
+|---|---|---|---|
+| **ESP32-S3** with two USB ports | yes | FM, SSB, RTTY, IQ (also `--linear`), thermal drift correction | in the releases, loaded into RAM by the tools |
+| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, experimental; no `--linear`; drift correction only with a model of the board | build and flash it yourself: [firmware-c3](firmware-c3/README.md) |
+
+The ESP32-C3 is not in a release yet: take the tools and the firmware from the source. Its transmitter is weaker than that of the S3 (more frequency
+drift, less suppression of the unwanted sideband); the measurements are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the
+ESP32-S3 unless it says otherwise.
+
+## ESP32-S3 at a glance
 
 | | Receiver | Transmitter |
 |---|---|---|
@@ -103,6 +116,7 @@ Experiments showed that this board can send LoRa in the amateur band; nothing of
 
 ## Honest limits
 
+* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction.
 * Tested on **one** board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment.
   Windows and macOS are untested. Reports from other boards are welcome (issue template *Board / hardware report*).
 * The transmitter's power is **not calibrated** (an estimate: some microwatts at the antenna of a dev board), its harmonics and spurious

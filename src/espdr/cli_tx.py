@@ -121,8 +121,8 @@ def build_parser():
                           "in the configuration directory, or --thermal-model) and 'off' otherwise")
     run.add_argument("--thermal-model", metavar="FILE", help="JSON file with the thermal model's numbers of this board (see espdr.thermal.DEFAULT and scripts/drift/fit_thermal.py); "
                                                               "without it 'sensor' and 'nominal' use the built-in numbers of the first tested board")
-    run.add_argument("--drift", type=int, default=210, metavar="HZ",
-                     help="thermal frequency drift to cancel at switch-on, measured on one board (default 210; 0 = off)")
+    run.add_argument("--drift", type=int, default=None, metavar="HZ",
+                     help="thermal frequency drift to cancel at switch-on, measured on one S3 board (default 210, on an ESP32-C3 0; 0 = off)")
     run.add_argument("--dry-run", action="store_true", help="show the settings and send nothing (the board is not touched)")
     run.add_argument("--accept-licence", action="store_true", help="confirm the notice that is printed (needed once)")
     run.add_argument("-q", "--quiet", action="store_true", help="no progress line")
@@ -247,11 +247,11 @@ def _iq_plan(args):
 
 
 def _model_names(args):
-    return config.model_names(args.bridge_port)
+    return config.model_names(args.bridge_port, getattr(args, "c3_mac", None))
 
 
 def _board_model(args):
-    return config.board_model(args.bridge_port)
+    return config.board_model(args.bridge_port, getattr(args, "c3_mac", None))
 
 
 def _thermal(args, session, out, rate=None):
@@ -267,6 +267,8 @@ def _thermal(args, session, out, rate=None):
         mode = "sensor"
     if mode == "off":
         return None
+    if getattr(args, "c3_mac", None) and not path:
+        raise SystemExit("espdr-tx: there is no built-in thermal model for an ESP32-C3; give one with --thermal-model")
     try:
         params = thermal.load_params(path)
     except (OSError, ValueError) as e:
@@ -289,7 +291,8 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
     """One transmission: configure and begin the chip, feed it, report. Returns (the chip's summary, ended by the user)."""
     import numpy as np
     correct = _thermal(args, session, out)
-    session.configure(lo_hz, args.update_rate, drift_hz=args.drift, limit_s=3600)
+    drift_hz = args.drift if args.drift is not None else 0 if getattr(args, "c3_mac", None) else 210
+    session.configure(lo_hz, args.update_rate, drift_hz=drift_hz, limit_s=3600)
     session.begin(expect_word=txlink.lo_word(lo_hz))
 
     q = queue.Queue(maxsize=64)
@@ -475,6 +478,7 @@ def run(args, out=None):
     if not 0 <= args.carrier <= 0.9:
         raise SystemExit("espdr-tx: --carrier must be between 0 and 0.9")
     plan = _rtty_plan(args) if is_rtty else _iq_plan(args) if is_iq else None
+    txmodes.use_gain_curve()  # the S3's; replaced below if the board turns out to be a C3
     try:
         mod = _modulator(args, args.power, plan)
     except ValueError as e:
@@ -536,7 +540,18 @@ def run(args, out=None):
     print(f"source: {desc}", file=out)
     port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load="never" if args.no_load else ("always" if args.reload else "auto"),
                         native=args.native, image=args.image, log=lambda m: print(m, file=out))
+    c3 = bool(board.last_flags & board.CTL_BUILD_C3)
+    if c3:
+        print("ESP32-C3: using its gain curve", file=out)
+        txmodes.use_gain_curve(txmodes.GAIN_CURVE_C3)
+        try:
+            mod = _modulator(args, args.power, plan)
+        except ValueError as e:
+            raise SystemExit(f"espdr-tx: {e}")
     link = nb.open_link(port)
+    if c3:  # its thermal model file is named after it
+        low, high = link.command(nb.CTL_INFO, 1)[1], link.command(nb.CTL_INFO, 2)[1]
+        args.c3_mac = (low.to_bytes(4, "little") + high.to_bytes(2, "little")).hex()
     session = txlink.Session(link)
     interrupted = threading.Event()
     summary, by_user = None, False
@@ -550,7 +565,9 @@ def run(args, out=None):
         summary, by_user = _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, stream)
         if interrupted.is_set() or summary["reason"] not in (0, 2):
             break
-    if args.restore:
+    if args.restore and c3:
+        print("--restore: nothing to do, the ESP32-C3 keeps its transmitter firmware", file=out)
+    elif args.restore:
         print("resetting the board: it boots what its flash holds", file=out)
         if not board.reset(args.bridge_port):
             print("no UART port found; unplug and replug the board (or press RESET) to get the receiver back", file=out)
