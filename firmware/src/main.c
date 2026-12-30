@@ -179,7 +179,7 @@ static uint32_t info(unsigned what)
                | CTL_BUILD_NARROWBAND
 #endif
 #ifdef ESPDR_TX
-               | CTL_BUILD_TX
+               | CTL_BUILD_TX | CTL_BUILD_TX_IQ
 #endif
             ;
     default: return 0;
@@ -188,7 +188,7 @@ static uint32_t info(unsigned what)
 
 
 #ifdef ESPDR_TX
-static bool tx_pending; /* a TX_OP_BEGIN was answered: the stream runs after the reply */
+static uint32_t (*tx_pending)(void); /* a begin was answered: this runs the session after the reply */
 #endif
 
 static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
@@ -257,10 +257,12 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
         *value = radio_tx_temp(arg);
         return CTL_OK;
     case TX_OP_BEGIN:
-        tx_pending = false;
+    case TX_OP_IQ_BEGIN:
+        tx_pending = 0;
         {
-            uint8_t st = radio_tx_begin(value);
-            tx_pending = st == CTL_OK;
+            uint8_t st = op == TX_OP_BEGIN ? radio_tx_begin(value) : radio_tx_iq_begin(value);
+            if (st == CTL_OK)
+                tx_pending = op == TX_OP_BEGIN ? radio_tx_run : radio_tx_iq_run;
             return st;
         }
 #endif
@@ -331,8 +333,9 @@ void app_main(void)
         reply(op, status, sequence, value);
 #ifdef ESPDR_TX
         if (tx_pending) {
-            tx_pending = false;
-            uint32_t summary = radio_tx_run();
+            uint32_t (*run)(void) = tx_pending;
+            tx_pending = 0;
+            uint32_t summary = run();
             reply(TX_OP_END, CTL_OK, sequence, summary);
             received = 0;
         }

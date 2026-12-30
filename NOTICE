@@ -8,8 +8,37 @@ changes; it started from upstream commit f279bf8 and went through the fork https
 `narrowband`, `tx-research`; the research is kept there and in the tag `tx-research-final`).
 
 What this project adds: the on-chip decimator that makes a 250 or 333 ksps stream out of the 16 Msps dump (no FPGA), the USB stream, the
-flash boot, the rtl_tcp bridge, the experimental transmitter (frequency and amplitude steering of the PHY's test tone, FM and SSB voice),
+flash boot, the rtl_tcp bridge, the experimental transmitter (frequency and amplitude steering of the PHY's test tone, FM and SSB voice; I/Q playback from SRAM),
 the host tools `espdr-rx` and `espdr-tx`, and their documentation. Most of the code and the documentation was written with Claude
 (Anthropic) as the coding assistant; every number in the documentation was measured.
 
-The vendor PHY library (libphy.a) of ESP-IDF is linked at build time from an ESP-IDF v5.5 installation and is not part of this repository.
+Licences
+--------
+
+The source of this project is 0BSD (LICENSE), with one exception. The firmware images are built from this source and from parts of
+ESP-IDF; what applies to them follows from that.
+
+| Part | Licence | Text |
+|---|---|---|
+| Host tools (`src/espdr`), documentation, and all firmware source except the file below | 0BSD | LICENSE |
+| `firmware/src/iq_stream.c`, `iq_stream.h` | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
+| The **transmitter image** (`tx.bin`, `esp32-sdr-trx-tx.bin`), which contains `iq_stream.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
+| ESP-IDF code inside both images, the PHY library `libphy.a`, and the second-stage bootloader and partition table (`bootloader.bin`, `partition-table.bin`), all Copyright Espressif Systems | Apache-2.0 | LICENSES/Apache-2.0.txt |
+| GCC support routines (libgcc) inside both images | GPL-3.0 with the GCC Runtime Library Exception | - |
+
+The receiver image contains no GPL code of this project.
+
+`iq_stream.c` (I/Q playback without gaps, `espdr-tx --linear`) follows the stream mode of NoModem by Jonathan Muller
+(https://github.com/jonathanmuller/NoModem, components/common/esp_sdr/src/esp_sdr_tx.c, GPL-3.0-or-later), which is based on ESPARGOS
+esp-sdr (https://github.com/ESPARGOS/esp-sdr, GPL-3.0). It was written anew for this firmware.
+
+`libphy.a` is Espressif's vendor library. It is published as a binary only, is not part of this repository and is linked at build time.
+
+The host tools are separate programs that talk to the firmware over USB; they stay 0BSD.
+
+Source of the firmware images
+-----------------------------
+
+The complete source of the images of a release `vX.Y.Z` is the tag `vX.Y.Z` of https://github.com/jochenhammes/esp32-sdr-trx (the
+release page offers it as an archive next to the images). It builds with ESP-IDF v5.5.5: `make -C firmware images`. The version of the
+package is that of the tag. ESP-IDF itself: https://github.com/espressif/esp-idf, tag v5.5.5.

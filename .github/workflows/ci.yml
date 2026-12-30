@@ -46,8 +46,9 @@ jobs:
       - name: The receiver image has no transmit code, the transmitter image has
         run: |
           . "$IDF_PATH/export.sh"
-          if xtensa-esp32s3-elf-nm firmware/build-rx/iq-source.elf | grep -q "radio_tx_"; then echo "the receiver image contains transmit code"; exit 1; fi
+          if xtensa-esp32s3-elf-nm firmware/build-rx/iq-source.elf | grep -qE "radio_tx_|iq_stream_"; then echo "the receiver image contains transmit code"; exit 1; fi
           xtensa-esp32s3-elf-nm firmware/build-tx/iq-source.elf | grep -q radio_tx_run
+          xtensa-esp32s3-elf-nm firmware/build-tx/iq-source.elf | grep -q iq_stream_play
       - name: Memory budget (the transmit code must keep fitting beside the decimator)
         run: |
           . "$IDF_PATH/export.sh"

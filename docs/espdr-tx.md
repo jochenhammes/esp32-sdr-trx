@@ -11,7 +11,8 @@ usage: espdr-tx [-h] [-V] [-f MHZ] [-m {fm,usb,lsb,rtty,iq}] [-i SOURCE] [--test
                 [--carrier FRACTION] [--ssb-delay UPDATES] [--text TEXT] [--text-file FILE]
                 [--mark-hz HZ] [--shift-hz HZ] [--baud-rate BAUD] [--reverse] [--edge BITS]
                 [--repeat-count N] [--repeat-interval SECONDS] [--iq-rate HZ]
-                [--iq-format {cf32,cs16,cs8}] [--iq-deviation HZ] [--duration SECONDS]
+                [--iq-format {cf32,cs16,cs8}] [--iq-deviation HZ] [--linear]
+                [--iq-correct GAIN PHASE] [--dc-correct I Q] [--duration SECONDS]
                 [--update-rate HZ] [--thermal {auto,off,sensor,nominal}] [--thermal-model FILE]
                 [--drift HZ] [--dry-run] [--accept-licence] [-q] [-v] [--port DEVICE]
                 [--bridge-port DEVICE] [--no-load] [--reload] [--native] [--image FILE]
@@ -29,8 +30,9 @@ what to send:
   -m, --mode {fm,usb,lsb,rtty,iq}
                         fm: narrowband FM; usb or lsb: single sideband; rtty: text as two-tone
                         FSK; iq: a complex baseband signal with a constant envelope (M17, FSK, FM)
-                        from a file or a pipe, only its frequency is sent; for rtty and iq the
-                        audio, FM and SSB options and --duration do not apply (default fm)
+                        from a file or a pipe, only its frequency is sent (any signal with
+                        --linear); for rtty and iq the audio, FM and SSB options and --duration do
+                        not apply (default fm)
 
 audio source:
   -i, --input SOURCE    a WAV file, '-' for a pipe on stdin (a WAV stream or raw samples), or
@@ -82,13 +84,22 @@ RTTY (-m rtty):
 
 IQ input (-m iq):
   --iq-rate HZ          sample rate of the IQ input, at least the update rate; required with -m
-                        iq. The signal is centred on -f; its envelope is ignored
+                        iq. The signal is centred on -f; its envelope is ignored unless --linear
+                        is given
   --iq-format {cf32,cs16,cs8}
                         sample format of the IQ input: cf32 (float32 I and Q, GNU Radio complex),
                         cs16 or cs8 (default cf32)
   --iq-deviation HZ     the largest frequency excursion of the signal, 0 .. 15000: the transmitter
                         keeps this much of its +-19 kHz range free when it moves the LO (default
                         4000, enough for M17)
+  --linear              experimental: send the IQ input with its amplitude, through the chip's I/Q
+                        playback engine (SSB, PSK31, FreeDV or any other signal a few kHz wide;
+                        --iq-rate from 8000, --power -40 .. 0, --iq-deviation and --drift do not
+                        apply)
+  --iq-correct GAIN PHASE
+                        --linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I
+                        (without it the image is about 30 dB down)
+  --dc-correct I Q      --linear: carrier leak correction of this board in DAC units
 
 session:
   --duration SECONDS    stop after this many seconds (default: until the source ends)
@@ -130,6 +141,7 @@ examples:
   espdr-tx -f 2350 --test-tone 1000 --duration 5             a 1 kHz tone for 5 seconds
   espdr-tx -f 2350 -m rtty --text "RYRY CQ CQ DE TEST"       RTTY, 45.45 baud, 170 Hz shift (true FSK)
   espdr-tx -f 2350 -m iq -i m17.cf32 --iq-rate 80000         a recorded constant-envelope IQ signal (M17, FSK, FM)
+  espdr-tx -f 2350 -m iq --linear -i ssb.cf32 --iq-rate 96000      any IQ signal, amplitude included (experimental)
   espdr-tx -f 2350 -i speech.wav --dry-run                   show what would happen, send nothing
   espdr-tx --list-devices                                    list sound card inputs
 

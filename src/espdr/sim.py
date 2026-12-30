@@ -12,8 +12,9 @@ from . import nb, txlink as tl
 
 
 class SimTx:
-    def __init__(self, flags=3, speed=10.0):
-        self.flags = flags                     # CTL_INFO argument 3: 1 receiver, 3 receiver + transmitter
+    def __init__(self, flags=7, speed=10.0):
+        self.flags = flags                     # CTL_INFO argument 3: 1 receiver, 3 receiver + transmitter, 7 with I/Q sessions
+        self.iq = False                        # the running session is an I/Q session
         self.speed = speed                     # virtual seconds per real second
         self.t_real = None
         self.acc = 0.0
@@ -126,23 +127,34 @@ class SimTx:
                 self._resp(op, nb.CTL_BAD_ARGUMENT, word, seq)
                 return
             self._resp(op, 0, word, seq)
-            self.state, self.begin_request_seq = "prefill", seq
-            self.t_real, self.acc = time.monotonic(), 0.0
-            self.ended_reason = None
-            self.ring.clear()
-            self.played = []
-            self.under = self.late = 0
-            self.vtime = self.last_rx = 0.0
-            self.next_status = 0.005
+            self._start(False, seq)
+        elif op == tl.TX_OP_IQ_BEGIN and self.flags & 4:
+            word = tl.lo_word(p["lo"]) if p["lo"] else 0
+            if not tl.TX_MIN_HZ + 50_000 <= p["lo"] <= tl.TX_MAX_HZ - 50_000:
+                self._resp(op, nb.CTL_BAD_ARGUMENT, word, seq)
+                return
+            self._resp(op, 0, word, seq)
+            self._start(True, seq)
         else:
             self._resp(op, nb.CTL_UNKNOWN_OP, 0, seq)
 
     # ---- the stream
+    def _start(self, iq, seq):
+        self.iq = iq
+        self.state, self.begin_request_seq = "prefill", seq
+        self.t_real, self.acc = time.monotonic(), 0.0
+        self.ended_reason = None
+        self.ring.clear()
+        self.played = []
+        self.under = self.late = 0
+        self.vtime = self.last_rx = 0.0
+        self.next_status = 0.005
+
     def _records(self):
         n = len(self.inp) // 4 * 4
         for i in range(0, n, 4):
             w = struct.unpack("<I", self.inp[i:i + 4])[0]
-            if len(self.ring) < tl.TX_RING_RECORDS - 1:
+            if len(self.ring) < (8192 if self.iq else tl.TX_RING_RECORDS) - 1:
                 self.ring.append(w)
             self.sent_total += 1
             self.last_rx = self.vtime
@@ -172,10 +184,10 @@ class SimTx:
     def _step(self):
         dt = 0.005
         self.vtime += dt
-        rate = self.params["rate"]
+        rate = 100_000 if self.iq else self.params["rate"]
         if self.state == "prefill":
-            have_end = any((w >> 24) & 1 for w in self.ring)
-            if len(self.ring) >= tl.TX_PREFILL or have_end:
+            have_end = any(self._is_end(w) for w in self.ring)
+            if len(self.ring) >= (4096 if self.iq else tl.TX_PREFILL) or have_end:
                 self.state = "running"
                 self.vtime = 0.0
                 self.carrier_since = 0.0
@@ -198,13 +210,16 @@ class SimTx:
                     self._finish(1)
                     return
             self.played.append(self.record)
-            if (self.record >> 24) & 1:
+            if self._is_end(self.record):
                 self._finish(0)
                 return
             if len(self.played) >= self.params["limit"] * rate:
                 self._finish(2)
                 return
         self._status(True)
+
+    def _is_end(self, w):
+        return w == 0x017F0000 if self.iq else bool((w >> 24) & 1)      # in an I/Q record bit 24 is a bit of Q
 
     def _finish(self, reason):
         self.ended_reason = reason

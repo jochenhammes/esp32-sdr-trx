@@ -22,6 +22,7 @@ examples:
   espdr-tx -f 2350 --test-tone 1000 --duration 5             a 1 kHz tone for 5 seconds
   espdr-tx -f 2350 -m rtty --text "RYRY CQ CQ DE TEST"       RTTY, 45.45 baud, 170 Hz shift (true FSK)
   espdr-tx -f 2350 -m iq -i m17.cf32 --iq-rate 80000         a recorded constant-envelope IQ signal (M17, FSK, FM)
+  espdr-tx -f 2350 -m iq --linear -i ssb.cf32 --iq-rate 96000      any IQ signal, amplitude included (experimental)
   espdr-tx -f 2350 -i speech.wav --dry-run                   show what would happen, send nothing
   espdr-tx --list-devices                                    list sound card inputs
 
@@ -51,7 +52,7 @@ def build_parser():
     main.add_argument("-f", "--freq", type=float, metavar="MHZ", help="carrier frequency in MHz (2320 .. 2450); required")
     main.add_argument("-m", "--mode", choices=("fm", "usb", "lsb", "rtty", "iq"), default="fm",
                       help="fm: narrowband FM; usb or lsb: single sideband; rtty: text as two-tone FSK; iq: a complex baseband signal "
-                           "with a constant envelope (M17, FSK, FM) from a file or a pipe, only its frequency is sent; for rtty and iq the "
+                           "with a constant envelope (M17, FSK, FM) from a file or a pipe, only its frequency is sent (any signal with --linear); for rtty and iq the "
                            "audio, FM and SSB options and --duration do not apply (default fm)")
     src = p.add_argument_group("audio source")
     src.add_argument("-i", "--input", metavar="SOURCE",
@@ -98,12 +99,19 @@ def build_parser():
                     help="pause between two transmissions, 1 .. 86400; the transmitter is off in between (default 10)")
     iqg = p.add_argument_group("IQ input (-m iq)")
     iqg.add_argument("--iq-rate", type=float, metavar="HZ", help="sample rate of the IQ input, at least the update rate; required with -m iq. "
-                                                                  "The signal is centred on -f; its envelope is ignored")
+                                                                  "The signal is centred on -f; its envelope is ignored unless --linear is given")
     iqg.add_argument("--iq-format", choices=sorted(iq.FORMATS), default="cf32", help="sample format of the IQ input: cf32 (float32 I and Q, "
                                                                                      "GNU Radio complex), cs16 or cs8 (default cf32)")
     iqg.add_argument("--iq-deviation", type=float, default=4000.0, metavar="HZ",
                      help="the largest frequency excursion of the signal, 0 .. 15000: the transmitter keeps this much of its +-19 kHz range free "
                           "when it moves the LO (default 4000, enough for M17)")
+    iqg.add_argument("--linear", action="store_true", help="experimental: send the IQ input with its amplitude, through the chip's I/Q "
+                     "playback engine (SSB, PSK31, FreeDV or any other signal a few kHz wide; --iq-rate from 8000, --power -40 .. 0, "
+                     "--iq-deviation and --drift do not apply)")
+    iqg.add_argument("--iq-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("GAIN", "PHASE"),
+                     help="--linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I (without it the image is about 30 dB down)")
+    iqg.add_argument("--dc-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("I", "Q"),
+                     help="--linear: carrier leak correction of this board in DAC units")
     run = p.add_argument_group("session")
     run.add_argument("--duration", type=float, metavar="SECONDS", help="stop after this many seconds (default: until the source ends)")
     run.add_argument("--update-rate", type=int, default=40000, metavar="HZ", help="records per second sent to the chip, 8000 .. 40000 (default 40000)")
@@ -246,7 +254,7 @@ def _board_model(args):
     return config.board_model(args.bridge_port)
 
 
-def _thermal(args, session, out):
+def _thermal(args, session, out, rate=None):
     """The drift correction for this transmission (espdr.thermal.Thermal) or None. 'auto' switches it on when the board has a model file."""
     from . import thermal
     mode, path = args.thermal, args.thermal_model
@@ -269,8 +277,9 @@ def _thermal(args, session, out):
             start_c = session.chip_temperature()
         except (nb.CommandError, OSError) as e:
             print(f"warning: the chip's temperature could not be read ({e}); assuming {start_c:g} C", file=out)
-    c = thermal.Thermal(start_c, args.update_rate, args.freq * 1e6, params)
-    peak = max(abs(c.correction_hz(int(args.update_rate * 150))))
+    rate = rate or args.update_rate
+    c = thermal.Thermal(start_c, rate, args.freq * 1e6, params)
+    peak = max(abs(c.correction_hz(int(rate * 150))))
     print(f"thermal drift correction ({path or 'built-in model'}): chip {start_c:.1f} C {'(read)' if mode == 'sensor' else '(assumed)'}, "
           f"up to {peak:.0f} Hz within 150 s", file=out)
     return c
@@ -348,6 +357,93 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
     return summary, by_user[0]
 
 
+def _run_linear(args, out):
+    """-m iq --linear: the input with its amplitude, through the chip's I/Q playback engine (espdr.iqengine)."""
+    from . import iqengine
+    if args.mode != "iq":
+        raise SystemExit("espdr-tx: --linear belongs to -m iq")
+    if args.freq is None:
+        raise SystemExit("espdr-tx: --freq is required")
+    if not args.input or args.input.startswith("soundcard") or args.test_tone:
+        raise SystemExit("espdr-tx: -m iq reads a file or '-' (a pipe) with -i; a sound card and --test-tone are for the audio modes")
+    if not args.iq_rate or not 8000 <= args.iq_rate <= 20e6:
+        raise SystemExit("espdr-tx: --linear needs --iq-rate, 8000 .. 20000000 samples per second")
+    lowest, highest = txlink.TX_MIN_HZ + iqengine.EDGE_HZ, txlink.TX_MAX_HZ - iqengine.EDGE_HZ
+    if not lowest <= args.freq * 1e6 <= highest:
+        raise SystemExit(f"espdr-tx: with --linear -f must be {lowest / 1e6:.2f} .. {highest / 1e6:.2f} MHz")
+    lo_hz, actual, offset = iqengine.tune(args.freq * 1e6, args.ppm)
+    if not lowest <= lo_hz <= highest:
+        raise SystemExit(f"espdr-tx: {args.freq:g} MHz is too close to the edge of the band")
+    try:
+        shaper = iqengine.Shaper(args.iq_rate, args.power, offset, args.iq_correct[0], args.iq_correct[1], tuple(args.dc_correct))
+    except ValueError as e:
+        raise SystemExit(f"espdr-tx: {e}")
+    print(f"espdr-tx {__version__}: IQ with amplitude ({args.iq_rate:g} samples/s, {args.iq_format}) on {args.freq:.6f} MHz (LO {actual / 1e6:.6f} MHz, "
+          f"{offset:+.0f} Hz added to the samples), power {args.power:g} dB", file=out)
+    if not (_licence_accepted() or args.accept_licence):
+        print(LICENCE_NOTICE, file=out)
+        raise SystemExit("espdr-tx: read the notice above; run once with --accept-licence to confirm it")
+    if args.accept_licence and not _licence_accepted():
+        _accept_licence()
+    src = iq.open_iq(args.input, args.iq_rate, args.iq_format)
+    if args.dry_run:
+        print(f"dry run: would send IQ {src.name}; nothing is sent and the board is not touched", file=out)
+        return 0
+    port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load="never" if args.no_load else ("always" if args.reload else "auto"),
+                        native=args.native, image=args.image, log=lambda m: print(m, file=out), need=board.CTL_BUILD_TX_IQ)
+    session = txlink.Session(nb.open_link(port))
+    model = _thermal(args, session, out, iqengine.HOST_RATE)
+    heat = None
+    if model:
+        model_file = args.thermal_model or _board_model(args)
+        if model_file:                                       # remembers how warm the last transmission left the chip
+            heat = Path(model_file).with_name("iq-heat-" + Path(model_file).stem.removeprefix("thermal-") + ".json")
+        shaper.drift = iqengine.Drift(model, heat)
+    stop, q, err = threading.Event(), queue.Queue(maxsize=16), []
+
+    def producer():
+        try:
+            for block in src.blocks():
+                if stop.is_set():
+                    break
+                q.put(shaper.process(block))
+        except Exception as e:                                   # noqa: BLE001 - reported by the main thread
+            err.append(e)
+        finally:
+            q.put(None)
+
+    threading.Thread(target=producer, daemon=True).start()
+    session.configure_iq(lo_hz, limit_s=3600)
+    session.begin_iq(expect_word=txlink.lo_word(lo_hz))
+    started, last = time.monotonic(), [0.0]
+
+    def on_status(ev):
+        if not args.quiet and time.monotonic() - last[0] > 0.5:
+            last[0] = time.monotonic()
+            print(f"\r  on air {last[0] - started:6.1f} s   sent {100 * src.fraction():3.0f} %   buffer {ev['fill'] * 1000 // iqengine.HOST_RATE:4d} ms   "
+                  f"underruns {ev['underruns']}   late {ev['late']}   ", end="", file=out, flush=True)
+
+    old = signal.signal(signal.SIGINT, lambda *_: stop.set())
+    try:
+        summary = session.stream(q, target_fill=iqengine.TARGET_FILL, on_status=on_status, stop=stop)
+    finally:
+        signal.signal(signal.SIGINT, old)
+        by_user = stop.is_set()
+        stop.set()
+        if shaper.drift:
+            shaper.drift.save()
+    print("", file=out)
+    if err:
+        raise SystemExit(f"espdr-tx: {err[0]}")
+    print(f"done: {txlink.END_REASONS.get(summary['reason'], summary['reason'])}; underruns {summary['underruns']}, late banks {summary['late']}"
+          + (f", {shaper.clipped} samples limited to full scale" if shaper.clipped else ""), file=out)
+    if args.restore:
+        print("resetting the board: it boots what its flash holds", file=out)
+        if not board.reset(args.bridge_port):
+            print("no UART port found; unplug and replug the board (or press RESET) to get the receiver back", file=out)
+    return 0 if summary["reason"] in (0, 2) or by_user else 1
+
+
 def run(args, out=None):
     out = out or sys.stderr
     if args.selftest:
@@ -356,6 +452,8 @@ def run(args, out=None):
         for line in audio.list_devices() or ["  (no sound card input found)"]:
             print(line)
         return 0
+    if args.linear:
+        return _run_linear(args, out)
     is_rtty, is_iq = args.mode == "rtty", args.mode == "iq"
     if args.freq is None:
         raise SystemExit("espdr-tx: --freq is required (for example: espdr-tx -f 2350 -i speech.wav); see espdr-tx -h")
@@ -523,6 +621,23 @@ def selftest():
     sent = np.concatenate(recs)
     same = np.array_equal(np.array(esp.played[:len(sent)], dtype=np.uint32), sent)
     check("session against the simulated chip", summary["reason"] == 0 and summary["underruns"] == 0 and same,
+          f"{len(sent)} records, end: {txlink.END_REASONS[summary['reason']]}")
+    from . import iqengine
+    sim_iq = sim.SimTx()
+    s = txlink.Session(nb.Link(sim_iq))
+    lo, actual, offset = iqengine.tune(2_350_000_000, 2.0)
+    s.configure_iq(lo, 60)
+    s.begin_iq(expect_word=txlink.lo_word(lo))
+    shaper = iqengine.Shaper(iqengine.HOST_RATE, -6.0, offset)
+    recs = [shaper.process(0.9 * np.exp(2j * np.pi * 700 * np.arange(a, a + 2000) / iqengine.HOST_RATE)) for a in range(0, 20000, 2000)]
+    q = queue.Queue()
+    for r in recs:
+        q.put(r)
+    q.put(None)
+    summary = s.stream(q, target_fill=iqengine.TARGET_FILL)
+    sent = np.concatenate(recs)
+    same = np.array_equal(np.array(sim_iq.played[:len(sent)], dtype=np.uint32), sent)
+    check("I/Q session against the simulated chip", summary["reason"] == 0 and summary["underruns"] == 0 and same,
           f"{len(sent)} records, end: {txlink.END_REASONS[summary['reason']]}")
     for hz in (2_320_000_000, 2_385_000_000, 2_449_999_000):
         lo2, shift = txlink.choose_lo(hz)
