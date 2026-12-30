@@ -96,7 +96,8 @@ What differs:
   takes 667 cycles (4.2 us) of the 25 us update period.
 * The radio is brought up by an ordinary Wi-Fi start (station mode, never scanning or connecting). `esp_phy_enable()` alone hung in the
   calibration, and `CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE` must be off or the RF is powered down.
-* The firmware is flashed (loaded into RAM with `load-ram` the calibration hung; not examined further).
+* The firmware is flashed. (The calibration that hung at first, from RAM and from flash alike, ran without the modem's power domain switched
+  on.)
 * After a session the PLL is parked at 2412 MHz. No line was left at 2350 MHz afterwards (the noise floor of the recordings).
 
 ## SSB delay
@@ -175,16 +176,18 @@ tone each, start 45.9 and 47.9 C, frequency against the dial:
 | `--thermal off` | +3203 | +1829 | +2 | -1476 | -515 | +937 |
 | corrected | +1375 | +1850 | +1438 | +908 | +727 | +622 |
 
-### Open fault: the amplifier overdriven
+### Open fault: overdriven after a cold start
 
-Twice, each time in the first `--linear` session after flashing a changed image, two tones came out badly distorted (third-order
-intermodulation -7 dB and -1 dB instead of -42 dB). The recording that was kept (-1 dB; the next session, at `--power -6`, still had -32 dB
-instead of -51 dB) shows a saturated amplifier: 4 to 5 dB more output than usual, the output amplitude rising too steeply, folding back above
-65 % of the input, and 80 degrees of phase change over the range. Nothing reports it (no underrun, no late bank).
+The radio library calibrates the transmitter at every start. After a start with the chip at rest (45 to 50 C, for example after a few minutes
+without transmitting) the gain comes out much too high and stays so until the next start, also when the chip has warmed up: two tones with -7 dB
+third-order intermodulation instead of -42 dB, about 5 dB more output, the amplifier saturated (folding back above 65 % of the input, 80 degrees
+of phase change). **Four of four starts after 4 minutes of rest** were like this. Nothing reports it (no underrun, no late bank).
 
-The cause is not known. It did not come back in 34 further first sessions after restarts and flashes (one of them had 0.2 s of distortion at
-normal level). A likely place is the gain that the radio library leaves after its calibration at every start: on the C3 the gain code that the
-S3's method passes hardly changes the level (70 to 118: under 1 dB), and between normal starts the level differs by up to 0.8 dB. The polar
-modes send a constant or slowly changing level and were not seen to be affected; this was not tested with an overdriven start.
+Starts with a warm chip, right after other transmissions, were fine. That is why the fault first looked rare, and the figures on this page were
+taken after such starts. Seen with `--linear`; the other modes use the same gain and are probably stronger by the same 5 dB (SSB distorted),
+which was not measured. Why the calibration comes out like this is not known.
 
-**Look at your signal before you rely on `--linear` on the C3.**
+Workaround: transmit for about a minute, then restart the board (RESET) at once. Restarts at 62 and 72 C were clean with a research build; the
+whole sequence was not checked with this firmware.
+
+**Do not use `--linear` on the C3 after a cold start.**
