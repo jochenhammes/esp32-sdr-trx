@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A/B test of the thermal drift correction (espdr-tx --thermal): SSB test tone and RTTY, in several lengths, without (A) and with (B) the correction.
 
-A PlutoSDR (PLUTO_URI, default ip:169.254.10.209) records all the time and estimates the frequency of the strongest line of every 0.17 s buffer (for RTTY the
+A PlutoSDR (PLUTO_URI, default ip:169.254.10.209), or with --rx hackrf a HackRF, records all the time and estimates the frequency of the strongest line of every 0.17 s buffer (for RTTY the
 middle of the two tones). The chip's temperature is read before each transmission and in the pauses. TRANSMITS for 20 to 30 minutes at 2350 MHz.
 usage: ab_series.py OUT.json [--lengths 15,45,120 | --runs usb:60:B,rtty:90:A:44:400] [--thermal-model FILE] [--ppm 5.4] [--power -6] [--wait-c 46] [--only usb|rtty] [--variants AB]
 """
@@ -29,6 +29,7 @@ ap.add_argument("--wait-max", type=float, default=90.0)
 ap.add_argument("--only", choices=("usb", "rtty"))
 ap.add_argument("--variants", default="AB")
 ap.add_argument("--freq", default="2350")
+ap.add_argument("--rx", choices=("pluto", "hackrf"), default="pluto", help="the receiver that records the carrier")
 ap.add_argument("--runs", help="an own list instead of --lengths: mode:length:variant[:wait_c[:wait_max]],... (usb or rtty, A or B)")
 args = ap.parse_args()
 
@@ -98,6 +99,54 @@ def capture():
                 pass
 
 
+def capture_hackrf():
+    """The same estimates from a HackRF, tuned 1.1 MHz below the dial (away from its DC spike), one per 0.17 s."""
+    fs, lo_hz = 8_000_000, float(args.freq) * 1e6 - 1e6
+    n = 1_360_000
+    decim, nfft = 32, 1 << 17
+    rbin = fs / decim / nfft
+    mix = np.exp(-2j * np.pi * 1e6 / fs * np.arange(n)).astype(np.complex64)
+    win = np.hanning(n // decim).astype(np.float32)
+    f_off = 100e3                                           # f is given against dial - 100 kHz, as with the PlutoSDR
+    lo, hi = int((30e3 - f_off) / rbin), int((170e3 - f_off) / rbin)
+    half = int(round(170.0 / rbin))
+    p = subprocess.Popen(["hackrf_transfer", "-r", "-", "-f", str(int(lo_hz)), "-s", str(fs), "-b", "2500000", "-a", "0", "-l", "16",
+                          "-g", "16"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    t0, done = None, 0
+    while not stop.is_set():
+        raw = p.stdout.read(2 * n)
+        if len(raw) < 2 * n:
+            print("hackrf_transfer ended", flush=True)
+            break
+        if t0 is None:
+            t0 = time.monotonic() - n / fs                  # from here on the sample count is the clock
+        t = t0 + (done + n) / fs
+        done += n
+        x = np.frombuffer(raw, dtype=np.int8).astype(np.float32)
+        z = ((x[0::2] + 1j * x[1::2]).astype(np.complex64) * mix).reshape(-1, decim).sum(axis=1)
+        spec = np.abs(np.fft.fft(z * win, nfft))
+        seg = spec[np.arange(lo, hi) % nfft]
+        k = int(np.argmax(seg))
+        a, b, c = np.log(seg[k - 1:k + 2] + 1e-9) if 0 < k < len(seg) - 1 else (0, 0, 0)
+        kk = k + (0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) != 0 else 0)
+        f = (lo + kk) * rbin + f_off
+        snr = 20 * np.log10(seg[k] / np.median(spec))
+        mid = f
+        if snr > 30:
+            up = seg[min(k + half - 4, len(seg) - 1):min(k + half + 5, len(seg))]
+            dn = seg[max(k - half - 4, 0):max(k - half + 5, 0)]
+            if len(up) and (not len(dn) or up.max() >= dn.max()):
+                j = int(np.argmax(up)) + k + half - 4
+            elif len(dn):
+                j = int(np.argmax(dn)) + k - half - 4
+            else:
+                j = k
+            if seg[j] > 0.3 * seg[k]:
+                mid = (f + (lo + j) * rbin + f_off) / 2
+        samples.append((t, float(f), float(snr), float(mid)))
+    p.terminate()
+
+
 def read_temp():
     link = nb.open_link(board.find_native())
     try:
@@ -136,7 +185,7 @@ def cool(limit_s):
 
 
 def main():
-    th = threading.Thread(target=capture)
+    th = threading.Thread(target=capture_hackrf if args.rx == "hackrf" else capture)
     th.start()
     time.sleep(3)
     lengths = [int(x) for x in args.lengths.split(",")]

@@ -100,3 +100,14 @@ def test_nominal_uses_the_idle_temperature_and_the_given_model(tmp_path):
     f.write_text(json.dumps({"idle": 35.0}))
     c = cli_tx._thermal(_args("--thermal", "nominal", "--thermal-model", str(f)), _FakeSession(), io.StringIO())
     assert c.start_c == 35.0
+
+
+def test_a_c3_uses_only_the_model_file_with_its_mac(monkeypatch, tmp_path):
+    from espdr import config
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path)
+    (tmp_path / "thermal.json").write_text("{}")            # an S3's model
+    assert config.board_model(c3_mac="3c0d0d000001") is None
+    own = tmp_path / "thermal-c3-3c0d0d000001.json"
+    own.write_text("{}")
+    assert config.board_model(c3_mac="3c0d0d000001") == str(own)
+    assert config.model_names(c3_mac="3c0d0d000001") == [own.name]

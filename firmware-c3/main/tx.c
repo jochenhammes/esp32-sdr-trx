@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: 0BSD
  * ESP32-C3 transmitter: the protocol of the ESP32-S3 transmitter (firmware/protocol/control.h and transmit.h) on the C3's USB
  * Serial/JTAG port, polar modulation of the PHY's test carrier only (FM, SSB, RTTY, constant-envelope IQ). No receiver, no
- * I/Q sessions, no temperature sensor. The record loop is radio_tx_run() of firmware/src/radio.c. */
+ * I/Q sessions. The record loop is radio_tx_run() of firmware/src/radio.c. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include "driver/temperature_sensor.h"
 #include "esp_attr.h"
 #include "esp_cpu.h"
 #include "esp_event.h"
@@ -12,6 +13,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hal/temperature_sensor_ll.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "nvs_flash.h"
 #include "control.h"
@@ -243,6 +245,20 @@ static uint32_t IRAM_ATTR tx_run(void)
     return (uint32_t)reason << 24 | sat8(underruns) << 16 | (late > 0xFFFF ? 0xFFFF : late);
 }
 
+/* ---- temperature ---------------------------------------------------------------- */
+
+/* TX_OP_TEMP in the encoding of the S3: range << 24 | sum of 16 raw readings. The sensor runs in one range, -10 .. 80 C, which is
+ * range 2 (offset 0) of the host's formula, whatever range is asked for. */
+static uint32_t chip_temperature(void)
+{
+    uint32_t sum = 0;
+    for (unsigned k = 0; k < 16; k++) {
+        sum += temperature_sensor_ll_get_raw_value() & 0xFFu;
+        esp_rom_delay_us(50);
+    }
+    return 2u << 24 | sum;
+}
+
 /* ---- commands ------------------------------------------------------------------ */
 
 static bool session_wanted;
@@ -279,6 +295,9 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
             return CTL_BAD_ARGUMENT;
         tx.limit_s = arg;
         return CTL_OK;
+    case TX_OP_TEMP:
+        *value = chip_temperature();
+        return CTL_OK;
     case TX_OP_BEGIN: {
         uint8_t status = tx_begin(value);
         session_wanted = status == CTL_OK;
@@ -300,6 +319,11 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+
+    temperature_sensor_handle_t sensor;
+    temperature_sensor_config_t range = TEMPERATURE_SENSOR_CONFIG_DEFAULT(-10, 80);
+    ESP_ERROR_CHECK(temperature_sensor_install(&range, &sensor));
+    ESP_ERROR_CHECK(temperature_sensor_enable(sensor));
 
     uint8_t request[CTL_REQUEST_BYTES];
     unsigned received = 0;
