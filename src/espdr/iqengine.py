@@ -74,14 +74,18 @@ class Shaper:
     carrier leak. Both belong to the board. `drift` (a Drift) is added to the frequency."""
 
     def __init__(self, rate_in, power_db=0.0, offset_hz=0.0, iq_gain=0.0, iq_phase=0.0, dc=(0.0, 0.0), drift=None):
-        if not -40.0 <= power_db <= 0.0:
-            raise ValueError("the power must be -40 .. 0 dB")
+        self.set_power(power_db)
         self.res = dsp.Resampler(rate_in, HOST_RATE) if rate_in != HOST_RATE else None
-        self.peak = FULL_PEAK * 10 ** (power_db / 20.0)
         self.offset_hz, self.drift = offset_hz, drift
         self.phase = 0.0
         self.iq_gain, self.iq_phase, self.dc = iq_gain, iq_phase, dc
         self.clipped = 0
+
+    def set_power(self, power_db):
+        """-40 .. 0 dB against full scale; takes effect with the next block, also during a session."""
+        if not -40.0 <= power_db <= 0.0:
+            raise ValueError("the power must be -40 .. 0 dB")
+        self.peak = FULL_PEAK * 10 ** (power_db / 20.0)
 
     def process(self, x):
         import numpy as np

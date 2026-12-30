@@ -5,7 +5,7 @@ import queue
 import numpy as np
 import pytest
 
-from espdr import cli_tx, iqengine, nb, sim, thermal, txlink
+from espdr import cli_tx, config, iqengine, nb, sim, thermal, txlink
 
 
 def split(records):
@@ -105,3 +105,25 @@ def test_the_command_line(tmp_path, capsys):
     for bad in (["-m", "usb"], ["-f", "2320.01"], ["--power", "3"], ["--iq-rate", "1000"]):
         with pytest.raises(SystemExit):
             cli_tx.main(base + bad)
+
+
+def test_the_power_can_change_during_a_session():
+    s = iqengine.Shaper(iqengine.HOST_RATE, power_db=0.0)
+    s.set_power(-6.0)
+    assert abs(s.peak - iqengine.FULL_PEAK * 10 ** (-6 / 20)) < 1e-9
+    for bad in (1.0, -41.0):
+        with pytest.raises(ValueError):
+            s.set_power(bad)
+
+
+def test_the_saved_correction_and_the_heat_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert config.iq_correction() is None
+    config.iq_correction_file().parent.mkdir(parents=True)
+    config.iq_correction_file().write_text('{"iq": [-0.02, -0.06], "dc": [0.0, -0.36]}')
+    assert config.iq_correction() == ((-0.02, -0.06), (0.0, -0.36))
+    config.iq_correction_file().write_text('{"iq": [1]}')
+    with pytest.raises(ValueError):
+        config.iq_correction()
+    assert config.heat_file("/x/thermal-ABC.json").name == "iq-heat-ABC.json"
+    assert config.heat_file("/x/thermal.json").name == "iq-heat-thermal.json"

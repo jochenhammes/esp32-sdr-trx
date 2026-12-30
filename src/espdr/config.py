@@ -1,5 +1,6 @@
 """Where the tools keep their settings, and what every front end (the command line, other programs that use the transmitter) needs to know
-about them: the licence acceptance, and the thermal model file of a board."""
+about them: the licence acceptance, the thermal model file of a board, what an I/Q session remembers and the board's I/Q correction."""
+import json
 import os
 from pathlib import Path
 
@@ -45,3 +46,30 @@ def board_model(bridge_port=None):
         if (config_dir() / n).exists():
             return str(config_dir() / n)
     return None
+
+
+def heat_file(model_path):
+    """Where an I/Q session remembers how warm it left the chip (iqengine.Drift's `state`), next to the board's thermal model file."""
+    model = Path(model_path)
+    return model.with_name("iq-heat-" + model.stem.removeprefix("thermal-") + ".json")
+
+
+def iq_correction_file():
+    """Where scripts/iq_cal.py keeps the mixer's image and carrier leak correction of the board."""
+    return config_dir() / "iq-board.json"
+
+
+def iq_correction(path=None):
+    """The saved correction as ((iq_gain, iq_phase), (dc_i, dc_q)) for iqengine.Shaper, or None if there is no file.
+    ValueError if the file cannot be read as such a correction."""
+    path = Path(path) if path else iq_correction_file()
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return None
+    try:
+        data = json.loads(text)
+        (gain, phase), (i, q) = data["iq"], data["dc"]
+        return (float(gain), float(phase)), (float(i), float(q))
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"{path} is not an I/Q correction: {e}")

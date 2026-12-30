@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from espdr import iqengine
+from espdr import config, iqengine
 
 FS = 3e6
 OFFSET = 500e3             # the Pluto is tuned this far below the wanted frequency, away from its DC spike
@@ -152,7 +152,7 @@ def main(argv=None):
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--uri", default="ip:plutoplus.local", help="libiio address of the PlutoSDR")
     ap.add_argument("--pluto-gain", type=float, default=30.0, help="receive gain of the PlutoSDR in dB")
-    ap.add_argument("--file", type=Path, default=Path.home() / ".config" / "espdr" / "iq-board.json", help="where the correction is kept")
+    ap.add_argument("--file", type=Path, default=config.iq_correction_file(), help="where the correction is kept")
     args = ap.parse_args(argv)
     try:
         corr = json.loads(args.file.read_text())
