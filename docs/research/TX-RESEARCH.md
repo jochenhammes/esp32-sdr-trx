@@ -425,8 +425,8 @@ They also settle the question of this document: the S3 *does* have an I/Q transm
 > **Update (2026-10-04): reproduced here**, on a different board, with a PlutoSDR and a HackRF One. One step is missing in the report's recipe (and was confirmed by its author): after keying,
 > **clear bit 18 of `0x60006040`**, the enable bit of the tone generator; without it the engine's output is invisible at the antenna. Two further findings that matter for use: the TX baseband filter capacitor codes are
 > registers 12 and 13 of the analog block `0x67` (default `0x23` gives a drop of about 28 dB at 20 MHz and 56 dB at 35 MHz; 0 makes the response flat to +-35 MHz), and the opposite sideband (33 dB down) can be reduced to
-> 62 dB by pre-correcting the samples. All measurements and the research firmware are on the branch `research/iq-tx`:
-> [IQ-TX-PHASE-A.md](https://github.com/jochenhammes/esp32-sdr-trx/blob/research/iq-tx/docs/research/IQ-TX-PHASE-A.md). The product transmitter is unchanged.
+> 62 dB by pre-correcting the samples. All measurements are in
+> [IQ-TX-PHASE-A.md](IQ-TX-PHASE-A.md), the research firmware in the [research archive](archive/README.md). The product uses the engine since then for `espdr-tx -m iq --linear`.
 
 **The engine** is `0x60033D64`, the twin of the capture control `0x60033D5C`. Implemented bits: `0x8FF8BFFF`.
 

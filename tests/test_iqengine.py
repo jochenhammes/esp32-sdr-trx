@@ -81,7 +81,7 @@ def stream(link, records, lo=2_350_000_000):
 
 
 def test_a_session_reaches_the_simulated_chip():
-    esp = sim.SimTx()
+    esp = sim.SimTx(speed=1.0)          # real time: at ten times the speed the simulated ring holds only 8 ms
     shaper = iqengine.Shaper(iqengine.HOST_RATE, -6.0)
     records = [shaper.process(0.5 * np.exp(2j * np.pi * 700 * np.arange(a, a + 2000) / iqengine.HOST_RATE)) for a in range(0, 30000, 2000)]
     summary = stream(nb.Link(esp), records)

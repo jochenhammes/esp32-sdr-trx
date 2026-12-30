@@ -623,7 +623,7 @@ def selftest():
     check("session against the simulated chip", summary["reason"] == 0 and summary["underruns"] == 0 and same,
           f"{len(sent)} records, end: {txlink.END_REASONS[summary['reason']]}")
     from . import iqengine
-    sim_iq = sim.SimTx()
+    sim_iq = sim.SimTx(speed=1.0)          # real time: at ten times the speed the simulated ring holds only 8 ms
     s = txlink.Session(nb.Link(sim_iq))
     lo, actual, offset = iqengine.tune(2_350_000_000, 2.0)
     s.configure_iq(lo, 60)

@@ -1,0 +1,1565 @@
+diff --git a/NOTICE b/NOTICE
+index 6eed8e8..d1200cf 100644
+--- a/NOTICE
++++ b/NOTICE
+@@ -12,4 +12,9 @@ flash boot, the rtl_tcp bridge, the experimental transmitter (frequency and ampl
+ the host tools `espdr-rx` and `espdr-tx`, and their documentation. Most of the code and the documentation was written with Claude
+ (Anthropic) as the coding assistant; every number in the documentation was measured.
+ 
++**One file is not 0BSD.** `firmware/src/iq_ring.c` (research: gap-free I/Q playback) follows the stream mode of NoModem by Jonathan Muller
++(https://github.com/jonathanmuller/NoModem, itself based on ESPARGOS esp-sdr) and is licensed GPL-3.0-or-later; the licence text is in
++`firmware/LICENSE.GPL-3.0`. It is compiled only into the research firmware (`make TX=1 IQTEST=1`), never into the images of the releases
++or the Python package. A research image that contains it may only be passed on under the terms of the GPL.
++
+ The vendor PHY library (libphy.a) of ESP-IDF is linked at build time from an ESP-IDF v5.5 installation and is not part of this repository.
+diff --git a/README.md b/README.md
+index 60ec6df..9d43346 100644
+--- a/README.md
++++ b/README.md
+@@ -13,7 +13,7 @@ document. This project uses both, on a plain dev board with a USB cable and no F
+ * **Transmit** (`espdr-tx`): narrowband **FM** and **SSB (USB/LSB)** voice and **RTTY** in the 13 cm amateur band (2320 to 2450 MHz), from a WAV file, a pipe,
+   a sound card or a text, with a cancellation of the carrier's thermal drift once the board has a model file (`--thermal`, using the chip's temperature sensor). It is an *experiment* that works: the chip's carrier is steered in frequency and amplitude by software (polar modulation),
+   which needs no sample buffers and can run for as long as you like. The chip also has a raw I/Q playback engine (samples from SRAM at up to 80 Msps, found by
+-  h0m3us3r and reproduced here, see [the research notes](docs/research/TX-RESEARCH.md#stage-6-raw-iq-transmit-confirmed-by-h0m3us3r-reported-not-yet-reproduced-here)); this transmitter does not use it yet. Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
++  h0m3us3r and reproduced here, see [the research notes](docs/research/TX-RESEARCH.md#stage-6-raw-iq-transmit-confirmed-by-h0m3us3r-reported-not-yet-reproduced-here)); the released transmitter does not use it, but a [research path](#research-raw-iq-transmit-any-mode) already streams I/Q with its amplitude through it. Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
+ 
+ | | Receiver | Transmitter |
+ |---|---|---|
+@@ -93,31 +93,37 @@ To get a model for your board, run `scripts/drift/ab_series.py`, `ab_analyse.py`
+ | [espdr-rx](docs/espdr-rx.md), [espdr-tx](docs/espdr-tx.md) | command line reference (also `-h`) |
+ | [How it works](docs/internals.md) | the time budget, the decimator, the USB stream, the transmit protocol and polar modulation |
+ | [Research notes](docs/research/TX-RESEARCH.md) | how the transmitter was found out, with every measurement |
+-| [Research branch `research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) | the raw I/Q transmit experiments (SRAM playback engine), with all test results and the research firmware; not part of the releases |
++| [Research: I/Q with amplitude](docs/research/IQ-TX-RING.md) | the playback engine as a continuous transmitter for any narrow mode; all earlier experiments in [docs/research/](docs/research/README.md); not part of the releases |
+ | [Releasing](docs/releasing.md) | for maintainers |
+ 
+-## Research branch: raw I/Q transmit
++## Research: raw I/Q transmit, any mode
+ 
+-The branch [`research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) holds the experiments with the chip's I/Q playback engine (samples from SRAM to the transmit DAC at up to 80 Msps, found by h0m3us3r).
+-**All test results are kept there**, not in this branch: the reproduction of the engine on two receivers, the transmit filter and image correction, level, intermodulation, the seam
+-between buffers, phase noise, the streaming experiments that failed, and the resulting design. Start with
+-[`docs/research/README.md`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx/docs/research/README.md) on that branch. It also contains a research-only firmware (`make -C firmware TX=1 IQTEST=1`) and a measurement script;
+-neither is part of the releases, and the transmitter in this branch does not use the engine.
++The chip's I/Q playback engine (samples from SRAM to the transmit DAC at up to 80 Msps, found by h0m3us3r) can send **any signal, amplitude included**.
++`espdr-tx -m iq --linear` takes complex baseband from a file or a pipe, the chip plays it without gaps over a ring of three SRAM banks (the method of
++[NoModem](https://github.com/jonathanmuller/NoModem)), and SSB, PSK31, RTTY, FreeDV and RADE made by pluto-tx came out decodable on a PlutoSDR (one board):
+ 
+-## LoRa at 13 cm (research, not in the releases)
++* two-tone IM3 -57 dBc, image below -67 dBc after calibration, lines at -48 dBc or weaker,
++* with a receiver that follows the carrier's drift, every mode decoded like the original; **the drift in the first seconds (tens to hundreds of Hz) is
++  the open problem**, above all for PSK31 and FreeDV.
+ 
+-The [research branch](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) shows that this board can send LoRa (chirp spread spectrum) in the amateur band, in two different ways. Details, measurements and code are there
+-([README](https://github.com/jochenhammes/esp32-sdr-trx/blob/research/iq-tx/README.md), [log](https://github.com/jochenhammes/esp32-sdr-trx/blob/research/iq-tx/docs/research/LORA-IQ.md)); nothing of it is in `espdr-tx` or the releases yet.
++It needs a research firmware that you build yourself (`make -C firmware TX=1 IQTEST=1 NARROWBAND=1 BUILD=build-iqs`); neither is part of the releases.
++How it works, how to run it and every number: [`docs/research/IQ-TX-RING.md`](docs/research/IQ-TX-RING.md); the way there:
++[`docs/research/README.md`](docs/research/README.md). One file of that firmware is GPL-3.0-or-later, see [NOTICE](NOTICE).
+ 
+-| | Technique | What it sends | Receiver used |
+-|---|---|---|---|
+-| **I/Q playback engine** | the chip's DAC plays complete samples from SRAM (up to 80 Msps) | short frames (up to about 400 us) in one buffer, at 4 or 8 MHz bandwidth; or longer frames written symbol by symbol at the real SX1280 bandwidths 0.8125 and 1.625 MHz | PlutoSDR |
+-| **Polar modulation** (the ordinary transmitter, frequency steps 40 000 times a second) | `espdr-tx -m lora` in the research branch | narrow LoRa, up to 80 kHz bandwidth; SF5 to SF10 at 62.5 kHz | PlutoSDR and the **ESP32's own receiver** (250 ksps) |
++## Research: LoRa at 13 cm
+ 
+-* **Works:** frames decode on the air in all of these. The decoder of pluto-tx (tested there against a Heltec V3) reads the narrow SF7 and SF8 frames the ESP32 sends; the ESP32's own receiver decodes SF7 to SF9 at 62.5 kHz sent by a PlutoSDR (the pluto-tx decoder agrees).
+-* **Does not (yet):** no real LoRa chip was used as a receiver (SF5/SF6 and the wide bandwidths are not standard LoRa, so only our own receiver reads them); no 433/868 MHz, no LoRaWAN, Meshtastic or MeshCore network, only 13 cm; the symbol-by-symbol scheme loses about 5 dB of sensitivity; the ESP32's own receiver is at least 16 to 20 dB less sensitive than a PlutoSDR on narrow LoRa;
+-  long frames (SF9 and up) need a receiver that follows the carrier's thermal drift; the numbers come from one or two boards and a PlutoSDR.
+-* Transmitting needs an amateur radio licence (see the [transmitter guide](docs/transmitter.md)).
++Question: can this chip send LoRa (chirp spread spectrum) inside the 13 cm amateur band, where only our own receivers have to understand it? Log: [`docs/research/LORA-IQ.md`](docs/research/LORA-IQ.md); plan: [`PLAN-LORA-IQ.md`](docs/research/PLAN-LORA-IQ.md).
++
++There are two ways to make the chirps, and a numpy LoRa PHY that stands in for gr-lora_sdr (which decodes nothing at SF5/SF6):
++
++* **I/Q playback engine** (the DAC plays samples from SRAM, `IQ_OP_*` ops, research firmware only; receiver: PlutoSDR). **Scheme S**, a whole frame in one buffer (up to about 400 us, e.g. 12 bytes at SF5 and 4 MHz, or a MeshCore raw packet at 8 MHz): every frame decodes,
++  1 to 1.5 dB from the ideal receiver; not a standard LoRa bandwidth. **Scheme W**, a frame written symbol by symbol (the chip copies one window of the chirp into the engine's buffer per symbol, symbol clock from the cycle counter): works at the real SX1280 bandwidths 0.8125 and 1.625 MHz, better at higher SF
++  (SF7, 3.2 ms: every frame decodes), costs about 5 to 6 dB.
++* **Polar modulation** (the ordinary transmitter, the PLL word at 40 000 updates/s; `espdr-tx -m lora`, `TX_OP_RANGE`): narrow LoRa up to 80 kHz bandwidth; SF5 to SF10 at 62.5 kHz decode when the receiver follows the board's carrier drift. The decoder of pluto-tx (tested there against a Heltec V3)
++  reads the SF7 and SF8 frames; **the ESP32's own receiver (250 ksps) decodes narrow LoRa sent by a PlutoSDR** (SF7 to SF9 at 62.5 kHz, bit-exact with both decoders), but it is at least 16 to 20 dB less sensitive than the Pluto's receiver.
++* **Not done:** a real LoRa chip as receiver of our wide or SF5/SF6 frames (the only check against the standard), other boards, a LoRa network. The temperature correction (`--thermal`) does not suit short bursts.
++
++Tools: `scripts/lora_iq/` (`run.py` engine schemes, `polar.py` scheme P, `esp_rx.py` Pluto transmits and the ESP32 receives, `grcheck.py` decoding with gr-lora_sdr, `selftest.py`, `model.py`), research firmware ops in `firmware/protocol/iqtest.h`. Transmitting needs a transmit permission.
+ 
+ ## Honest limits
+ 
+@@ -132,4 +138,5 @@ The [research branch](https://github.com/jochenhammes/esp32-sdr-trx/tree/researc
+ Built on [eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r, who found how to read the ESP32-S3's undocumented radio dump path and wrote the
+ firmware around it; see [NOTICE](NOTICE). This project's additions (the on-chip decimator, USB stream, flash boot, the `rtl_tcp` bridge, the
+ transmitter, the tools and the documentation) were developed by Jochen Hammes with Claude (Anthropic) as the coding assistant. Every number in the
+-documentation was measured. Zero-Clause BSD licence ([LICENSE](LICENSE)). Not affiliated with or endorsed by Espressif.
++documentation was measured. Zero-Clause BSD licence ([LICENSE](LICENSE)), except `firmware/src/iq_ring.c` of the research firmware, which is
++GPL-3.0-or-later ([NOTICE](NOTICE)). Not affiliated with or endorsed by Espressif.
+diff --git a/docs/espdr-tx.md b/docs/espdr-tx.md
+index 59badc2..6f614e3 100644
+--- a/docs/espdr-tx.md
++++ b/docs/espdr-tx.md
+@@ -5,13 +5,15 @@ Transmitter: FM and SSB voice on 13 cm from a WAV file, a pipe or a sound card,
+ This page is generated from `espdr-tx -h` (`scripts/gen-reference.py`); the text below is exactly what the command prints.
+ 
+ ```text
+-usage: espdr-tx [-h] [-V] [-f MHZ] [-m {fm,usb,lsb,rtty,iq}] [-i SOURCE] [--test-tone HZ]
++usage: espdr-tx [-h] [-V] [-f MHZ] [-m {fm,usb,lsb,rtty,iq,lora}] [-i SOURCE] [--test-tone HZ]
+                 [--list-devices] [--rate HZ] [--channels N] [--format {f32le,s16le,u8}] [--loop]
+                 [--gain DB] [--no-agc] [--power DB] [--ppm PPM] [--deviation HZ] [--no-preemph]
+                 [--carrier FRACTION] [--ssb-delay UPDATES] [--text TEXT] [--text-file FILE]
+                 [--mark-hz HZ] [--shift-hz HZ] [--baud-rate BAUD] [--reverse] [--edge BITS]
+-                [--repeat-count N] [--repeat-interval SECONDS] [--iq-rate HZ]
+-                [--iq-format {cf32,cs16,cs8}] [--iq-deviation HZ] [--duration SECONDS]
++                [--repeat-count N] [--repeat-interval SECONDS] [--sf SF] [--lora-bw HZ]
++                [--lora-cr N] [--lora-preamble SYMBOLS] [--lora-sync BYTE] [--iq-rate HZ]
++                [--iq-format {cf32,cs16,cs8}] [--iq-deviation HZ] [--linear]
++                [--iq-correct GAIN PHASE] [--dc-correct I Q] [--duration SECONDS]
+                 [--update-rate HZ] [--thermal {auto,off,sensor,nominal}] [--thermal-model FILE]
+                 [--drift HZ] [--dry-run] [--accept-licence] [-q] [-v] [--port DEVICE]
+                 [--bridge-port DEVICE] [--no-load] [--reload] [--native] [--image FILE]
+@@ -26,11 +28,13 @@ options:
+ 
+ what to send:
+   -f, --freq MHZ        carrier frequency in MHz (2320 .. 2450); required
+-  -m, --mode {fm,usb,lsb,rtty,iq}
++  -m, --mode {fm,usb,lsb,rtty,iq,lora}
+                         fm: narrowband FM; usb or lsb: single sideband; rtty: text as two-tone
+                         FSK; iq: a complex baseband signal with a constant envelope (M17, FSK, FM)
+-                        from a file or a pipe, only its frequency is sent; for rtty and iq the
+-                        audio, FM and SSB options and --duration do not apply (default fm)
++                        from a file or a pipe, only its frequency is sent (any signal with
++                        --linear); lora (research): text as a LoRa frame of up to 80 kHz
++                        bandwidth, -f is its centre; for rtty, iq and lora the audio, FM and SSB
++                        options and --duration do not apply (default fm)
+ 
+ audio source:
+   -i, --input SOURCE    a WAV file, '-' for a pipe on stdin (a WAV stream or raw samples), or
+@@ -80,15 +84,34 @@ RTTY (-m rtty):
+                         pause between two transmissions, 1 .. 86400; the transmitter is off in
+                         between (default 10)
+ 
++LoRa (-m lora, research):
++  --sf SF               spreading factor 5 .. 12 (default 8). Text comes from --text or --text-
++                        file, as for RTTY (the call sign belongs in it)
++  --lora-bw HZ          bandwidth, 15000 .. 80000 (default 62500). The chirp follows the PLL word
++                        at 40 000 updates/s, so only narrow LoRa fits; -f is the centre and may be
++                        moved by up to 40 kHz so that the sweep stays inside one byte of the PLL
++                        word
++  --lora-cr N           coding rate 4/(4+N), N = 1 .. 4 (default 1)
++  --lora-preamble SYMBOLS
++                        up-chirps before the sync word (default 8)
++  --lora-sync BYTE      sync word (default 0x34)
++
+ IQ input (-m iq):
+   --iq-rate HZ          sample rate of the IQ input, at least the update rate; required with -m
+-                        iq. The signal is centred on -f; its envelope is ignored
++                        iq. The signal is centred on -f; its envelope is ignored unless --linear
++                        is given
+   --iq-format {cf32,cs16,cs8}
+                         sample format of the IQ input: cf32 (float32 I and Q, GNU Radio complex),
+                         cs16 or cs8 (default cf32)
+   --iq-deviation HZ     the largest frequency excursion of the signal, 0 .. 15000: the transmitter
+                         keeps this much of its +-19 kHz range free when it moves the LO (default
+                         4000, enough for M17)
++  --linear              research: send the IQ input with its amplitude through the chip's I/Q
++                        engine (any mode, also SSB or PSK31). From a source tree: build the
++                        research firmware first, see docs/research/IQ-TX-RING.md
++  --iq-correct GAIN PHASE
++                        --linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I
++  --dc-correct I Q      --linear: carrier leak correction of this board in DAC units
+ 
+ session:
+   --duration SECONDS    stop after this many seconds (default: until the source ends)
+diff --git a/docs/internals.md b/docs/internals.md
+index cd1770a..43accea 100644
+--- a/docs/internals.md
++++ b/docs/internals.md
+@@ -177,7 +177,8 @@ conjugate it. Verified by moving a carrier 20 kHz up and seeing the raw tone mov
+ ## The transmitter
+ 
+ *(This transmitter does not use the chip's I/Q playback engine, which was found after this part had been written (see Stage 6 in
+-[research/TX-RESEARCH.md](research/TX-RESEARCH.md)). Everything below was found out and measured step by step; the evidence is in the same file.)*
++[research/TX-RESEARCH.md](research/TX-RESEARCH.md)); the research path that does is described in [research/IQ-TX-RING.md](research/IQ-TX-RING.md).
++Everything below was found out and measured step by step; the evidence is in the first of these files.)*
+ 
+ **What the chip offers.** The PHY library's test-tone mode switches on the transmit chain with an unmodulated carrier at the LO. Two things can be steered
+ while it runs, and both are fast enough for voice:
+diff --git a/docs/transmitter.md b/docs/transmitter.md
+index 56a525d..49a6b8f 100644
+--- a/docs/transmitter.md
++++ b/docs/transmitter.md
+@@ -1,7 +1,7 @@
+ # The transmitter: FM and SSB voice, RTTY and constant-envelope IQ signals from an ESP32-S3
+ 
+ `espdr-tx` sends narrowband FM or single-sideband voice, or RTTY text, from an ESP32-S3 board on the 13 cm band (2320 to 2450 MHz). It uses the chip's Wi-Fi test tone, which can be steered in frequency and amplitude (polar modulation), and that is enough for voice and for RTTY.
+-The chip also has an I/Q playback engine (see the research notes) that this transmitter does not use. This page is the user guide. The command line reference
++The chip also has an I/Q playback engine; only a [research path](#with-amplitude---linear-research) uses it. This page is the user guide. The command line reference
+ is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals.md](internals.md), and every measurement is in
+ [the research notes](research/TX-RESEARCH.md).
+ 
+@@ -117,6 +117,22 @@ python3 scripts/m17_iq_make.py --wav speech.wav --src <your call sign> --out m17
+   ring needs to play out (about 125 ms).
+ * There is **no call sign added**: an M17 signal carries its own in the link setup frame (`--src` of the script); put it in whatever else you send, as the rules of your licence say.
+ 
++### With amplitude: `--linear` (research)
++
++`-m iq --linear` sends the input **with** its amplitude through the chip's I/Q playback engine, so SSB, PSK, FreeDV, RADE or any other signal a few
++kHz wide works. It is research: it needs a firmware that the releases do not contain, was measured on one board, and the carrier drifts by tens to
++hundreds of Hz in the first seconds of a transmission. It runs from a source tree only:
++
++```sh
++make -C firmware TX=1 IQTEST=1 NARROWBAND=1 BUILD=build-iqs IDF_PATH=~/esp/esp-idf      # once; ESP-IDF v5.5 and its Xtensa toolchain
++espdr-tx -f 2350 -m iq --linear -i signal.cf32 --iq-rate 96000 --power -6
++```
++
++`--iq-rate` must be at least the update rate (40 000). `--ppm` and `--thermal` apply; `--iq-deviation` and `--drift` do not. `--power 0` is the full
++input amplitude at the highest level where the DAC is still linear; -6 dB gave the cleanest spectrum. `--iq-correct` and `--dc-correct` remove this
++board's image and carrier leak (`scripts/iqair.py cal` measures them with a PlutoSDR). Method and measurements:
++[research/IQ-TX-RING.md](research/IQ-TX-RING.md). The identification is your signal's business, as everywhere.
++
+ ## Thermal drift (`--thermal`)
+ 
+ The board warms up while it transmits: the chip's own temperature sensor goes from room temperature or its idle 42 C to 57 C within a few minutes, and the frequency of the crystal and of the
+diff --git a/firmware/Makefile b/firmware/Makefile
+index d620c4a..1531f05 100644
+--- a/firmware/Makefile
++++ b/firmware/Makefile
+@@ -12,7 +12,11 @@ ESPTOOL ?= esptool.py
+ NARROWBAND ?= 1
+ # TX=1 adds the experimental transmitter (protocol/transmit.h). It is a separate image: the receiver image contains no transmit code.
+ TX ?= 0
+-ifeq ($(TX),1)
++# IQTEST=1 (with TX=1) adds the research ops of protocol/iqtest.h (DAC playback engine tests); built into build-iq, never released.
++IQTEST ?= 0
++ifeq ($(IQTEST),1)
++BUILD ?= build-iq
++else ifeq ($(TX),1)
+ BUILD ?= build-tx
+ else ifeq ($(NARROWBAND),1)
+ BUILD ?= build-rx
+@@ -60,6 +64,9 @@ ifeq ($(NARROWBAND),1)
+ NB_FLAGS := -DESPDR_NARROWBAND=1
+ ifeq ($(TX),1)
+ NB_FLAGS += -DESPDR_TX=1
++ifeq ($(IQTEST),1)
++NB_FLAGS += -DESPDR_IQTEST=1
++endif
+ endif
+ ifeq ($(PROFILE),1)
+ NB_FLAGS += -DPROFILE=1 # per-section cycle counters in dsp_unit(), read with `espdr_nb.py dspbench --profile`
+@@ -87,6 +94,9 @@ ifeq ($(NARROWBAND),1)
+ APP_SOURCES += dsp.c stream.c app_desc.c
+ NB_OBJECTS := $(BUILD)/dsp_core1.o
+ endif
++ifeq ($(IQTEST),1)
++APP_SOURCES += iq_ring.c
++endif
+ SDK_SOURCES := \
+ 	$(IDF)/esp_hw_support/port/esp32s3/rtc_clk.c \
+ 	$(IDF)/esp_hw_support/port/esp32s3/rtc_init.c \
+diff --git a/firmware/protocol/transmit.h b/firmware/protocol/transmit.h
+index e2b9410..1e7f37a 100644
+--- a/firmware/protocol/transmit.h
++++ b/firmware/protocol/transmit.h
+@@ -28,10 +28,14 @@
+ #define TX_OP_TEMP 46  /* the chip's temperature: arg = range 0..4 of its sensor (2 is the SDK default); value = range << 24 | sum of 16 raw readings.
+                           Degrees C = 0.4386 * (sum / 16) - 27.88 * offset - 20.52 with the offsets -2, -1, 0, 1, 2 of the ranges. Between sessions only. */
+ 
++#define TX_OP_RANGE 47 /* largest offset in PLL steps the records may carry (44 .. 90, default 44; reset to 44 after each session). The LO's PLL word must then have its low byte in
++                          range + 4 .. 251 - range, and the host keeps its records two steps inside. LoRa chirps of 62.5 kHz bandwidth need about 70 steps (docs/research/PLAN-LORA-IQ.md, L3) */
++
+ #define TX_MIN_HZ 2320000000u
+ #define TX_MAX_HZ 2450000000u
+ #define TX_LOW_MARGIN 48 /* the low byte of the PLL word must lie in 48 .. 207 so that the offsets (clamped to +-44) never carry */
+ #define TX_MAX_STEPS 44
++#define TX_MAX_STEPS_WIDE 90
+ #define TX_GAIN_STRONGEST 64
+ #define TX_GAIN_WEAKEST 127
+ 
+diff --git a/firmware/src/main.c b/firmware/src/main.c
+index 9b8b909..98da756 100644
+--- a/firmware/src/main.c
++++ b/firmware/src/main.c
+@@ -20,6 +20,9 @@
+ #include "stream.h"
+ #ifdef ESPDR_TX
+ #include "transmit.h"
++#ifdef ESPDR_IQTEST
++#include "iqtest.h"
++#endif
+ #endif
+ #endif
+ #include "soc/gpio_reg.h"
+@@ -252,6 +255,7 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
+     case TX_OP_RATE:
+     case TX_OP_DRIFT:
+     case TX_OP_LIMIT:
++    case TX_OP_RANGE:
+         return radio_tx_set(op, arg);
+     case TX_OP_TEMP:
+         *value = radio_tx_temp(arg);
+@@ -263,6 +267,11 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
+             tx_pending = st == CTL_OK;
+             return st;
+         }
++#endif
++#ifdef ESPDR_IQTEST
++    case IQ_OP_BEGIN ... IQ_OP_LPAR:
++    case IQ_OP_BANK ... IQ_OP_STREAMTX:
++        return radio_iq_op(op, arg, value);
+ #endif
+     case ESP_STOP: /* the run, if any, has already ended */
+     case ESP_ARG_HIGH: /* kept by the command loop */
+@@ -290,6 +299,9 @@ void app_main(void)
+     uint32_t last_command = cpu_cycles(), last_byte = last_command;
+     for (;;) {
+         uint32_t now = cpu_cycles();
++#ifdef ESPDR_IQTEST
++        radio_iq_watchdog();
++#endif
+         if (outputs_enabled && now - last_command > IDLE_RELEASE_CYCLES)
+             set_outputs(false);
+         if (received && now - last_byte > PARTIAL_REQUEST_CYCLES) {
+@@ -336,6 +348,15 @@ void app_main(void)
+             reply(TX_OP_END, CTL_OK, sequence, summary);
+             received = 0;
+         }
++#endif
++#ifdef ESPDR_IQTEST
++        {
++            uint32_t summary;
++            if (radio_iq_stream(&summary)) {
++                reply(TX_OP_END, CTL_OK, sequence, summary);
++                received = 0;
++            }
++        }
+ #endif
+         last_command = cpu_cycles();
+     }
+diff --git a/firmware/src/radio.c b/firmware/src/radio.c
+index a94c953..31937d7 100644
+--- a/firmware/src/radio.c
++++ b/firmware/src/radio.c
+@@ -505,7 +505,11 @@ static struct {
+     int32_t drift_hz;
+     uint32_t word;
+     bool prepared;
+-} tx = {.rate_hz = 40000, .limit_s = 600};
++    int32_t max_steps;
++} tx = {.rate_hz = 40000, .limit_s = 600, .max_steps = TX_MAX_STEPS};
++#ifdef ESPDR_IQTEST
++static bool iq_skip_cal; /* research: IQ_OP_BEGIN bit 0 leaves out txcal_debuge_mode() */
++#endif
+ 
+ /* Bits 17:10 of the frontend register hold (-g) & 0xFF: the gain code; smaller g is stronger (0.28 dB per code for g <= 127). */
+ static inline void tx_set_gain(unsigned g)
+@@ -534,6 +538,11 @@ unsigned radio_tx_set(unsigned op, uint32_t arg)
+             return CTL_BAD_ARGUMENT;
+         tx.limit_s = arg;
+         return CTL_OK;
++    case TX_OP_RANGE:
++        if (arg < TX_MAX_STEPS || arg > TX_MAX_STEPS_WIDE)
++            return CTL_BAD_ARGUMENT;
++        tx.max_steps = (int32_t)arg;
++        return CTL_OK;
+     default:
+         return CTL_UNKNOWN_OP;
+     }
+@@ -580,14 +589,19 @@ unsigned radio_tx_begin(uint32_t *word)
+         return CTL_BAD_ARGUMENT;
+     *word = plan.sdm_word;
+     unsigned low = plan.sdm_word & 0xFF;
+-    if (low < TX_LOW_MARGIN || low > 255 - TX_LOW_MARGIN)
++    if ((int)low < tx.max_steps + 4 || (int)low > 255 - (tx.max_steps + 4))
+         return CTL_BAD_ARGUMENT; /* the host moves the LO by up to 22 kHz so that the offsets never carry into the next byte */
+     if (receiver.status != ESP_RADIO_OK)
+         return CTL_NOT_READY;
+     bool ok = release_receiver() && tune_pll(tx.lo_hz);
+     if (ok) {
+-        txcal_debuge_mode(); /* the PHY's own transmit test mode; it may move the PLL, so tune again */
+-        ok = tune_pll(tx.lo_hz);
++#ifdef ESPDR_IQTEST
++        if (!iq_skip_cal)
++#endif
++        {
++            txcal_debuge_mode(); /* the PHY's own transmit test mode; it may move the PLL, so tune again */
++            ok = tune_pll(tx.lo_hz);
++        }
+     }
+     if (!ok) {
+         txcal_work_mode();
+@@ -703,7 +717,7 @@ uint32_t radio_tx_run(void)
+             e2 = e1;
+             e1 = w * 65536 - u;
+             int32_t dw = w + wc;
+-            dw = dw > TX_MAX_STEPS ? TX_MAX_STEPS : dw < -TX_MAX_STEPS ? -TX_MAX_STEPS : dw;
++            dw = dw > tx.max_steps ? tx.max_steps : dw < -tx.max_steps ? -tx.max_steps : dw;
+             tx_set_gain(g);
+             analog_write(I2C_SDM, 5, (uint8_t)((int32_t)base + dw));
+             played++;
+@@ -733,9 +747,677 @@ uint32_t radio_tx_run(void)
+     txcal_work_mode();
+     receiver.status = reconfigure(true);
+     tx.prepared = false;
++    tx.max_steps = TX_MAX_STEPS;
+     if (receiver.status != ESP_RADIO_OK)
+         reason = TX_END_FAILED;
+     (void)overruns;
+     return (uint32_t)reason << 24 | sat8(underruns) << 16 | (late > 0xFFFF ? 0xFFFF : late);
+ }
++
++#ifdef ESPDR_IQTEST
++/* ---- research: DAC playback engine tests (protocol/iqtest.h) ---------------------------------- */
++#include "iqtest.h"
++#include "hal/dma_types.h"
++#include "hal/gdma_ll.h"
++
++extern void phy_txtone_start(int mhz, int offset, int power);
++extern int txtone_linear_pwr(void);
++extern unsigned iq_ring_op(unsigned op, uint32_t arg, uint32_t *value); /* iq_ring.c */
++extern uint32_t iq_stream_run(void);
++static bool iq_stream_wanted;
++
++static struct {
++    bool begun, keyed;
++    int32_t rot_cos, rot_sin, rot2_cos, rot2_sin, pre_g, pre_p;
++    uint32_t st_g, st_inc, st_inc2;
++    uint32_t addr, ms, last_op, play_bits, ld_pos, gap_us, ld_i, ld_tgt, bank;
++} iq = {.ms = 100, .play_bits = 16383u | (1u << 15), .bank = 2};
++
++static void iq_end(void)
++{
++    if (iq.keyed) {
++        REG(IQ_DAC_REG) = 0;
++        start_tx_tone_step(0, 0, 0, 0, 0, 0);
++    }
++    if (iq.begun) {
++        txcal_work_mode(); /* harmless if the debug mode was never entered (to be confirmed) */
++        receiver.status = reconfigure(true);
++    }
++    iq.begun = iq.keyed = false;
++    tx.prepared = false;
++}
++
++void radio_iq_watchdog(void)
++{
++    if ((iq.begun || iq.keyed) && cpu_cycles() - iq.last_op > IQ_IDLE_MS * 240000u)
++        iq_end();
++}
++
++static uint32_t iq_fill(unsigned amp, unsigned mode)
++{
++    volatile uint32_t *bank2 = (volatile uint32_t *)(0x3FCB0000u + iq.bank * 0x10000u); /* the target bank, 2 unless IQ_OP_BANK says otherwise */
++    int64_t zr = (int64_t)amp << 20, zi = 0; /* Q20 */
++    int64_t ur = (int64_t)(amp / 2) << 20, ui = 0, vr = (int64_t)(amp / 2) << 20, vi = 0; /* IQ_MODE_TWO */
++    for (unsigned n = 0; n < IQ_WORDS; n++) {
++        int32_t i = (int32_t)((zr + (1 << 19)) >> 20), q = (int32_t)((zi + (1 << 19)) >> 20);
++        if (mode == IQ_MODE_TWO) {
++            i = (int32_t)((ur + vr + (1 << 19)) >> 20);
++            q = (int32_t)((ui + vi + (1 << 19)) >> 20);
++        }
++        switch (mode) {
++        case IQ_MODE_REAL:
++            q = 0;
++            break;
++        case IQ_MODE_CONST:
++            i = (int32_t)amp;
++            q = 0;
++            break;
++        case IQ_MODE_ZERO:
++            i = q = 0;
++            break;
++        case IQ_MODE_RAW:
++            bank2[n] = (uint32_t)iq.rot_cos;
++            continue;
++        default:
++            break;
++        }
++        if (mode == IQ_MODE_TWO) {
++            int64_t nu = (ur * iq.rot_cos - ui * iq.rot_sin) >> 30, nv = (ui * iq.rot_cos + ur * iq.rot_sin) >> 30;
++            int64_t mu = (vr * iq.rot2_cos - vi * iq.rot2_sin) >> 30, mv = (vi * iq.rot2_cos + vr * iq.rot2_sin) >> 30;
++            ur = nu; ui = nv; vr = mu; vi = mv;
++        }
++        if (mode == IQ_MODE_ROTATOR || mode == IQ_MODE_REAL || mode == IQ_MODE_TWO) {
++            int64_t q2 = (((int64_t)q * (65536 + iq.pre_g)) >> 16) + (((int64_t)i * iq.pre_p) >> 16);
++            q = q2 > 511 ? 511 : q2 < -512 ? -512 : (int32_t)q2;
++        }
++        bank2[n] = ((uint32_t)i & 0x3FFu) | (((uint32_t)q & 0x3FFu) << 10);
++        int64_t nr = (zr * iq.rot_cos - zi * iq.rot_sin) >> 30, ni = (zr * iq.rot_sin + zi * iq.rot_cos) >> 30;
++        zr = nr;
++        zi = ni;
++    }
++    return IQ_WORDS;
++}
++
++
++#ifdef ESPDR_IQ_STREAM /* experiment E1, finished (docs/research/DESIGN-IQ-TX.md); built only with -DESPDR_IQ_STREAM */
++/* ---- E1: stream new buffers into bank 2 while the engine plays it (40 Msps, 6 CPU cycles per word) ---- */
++static uint32_t *const iq_lut = (uint32_t *)0x3FCB0000u; /* 1024 words in capture bank 0 (free in the research build; the work RAM is full) */
++
++static void iq_build_lut(unsigned amp)
++{
++    int64_t zr = (int64_t)amp << 20, zi = 0;
++    for (unsigned k = 0; k < 1024; k++) {
++        int32_t i = (int32_t)((zr + (1 << 19)) >> 20), q = (int32_t)((zi + (1 << 19)) >> 20);
++        int64_t q2 = (((int64_t)q * (65536 + iq.pre_g)) >> 16) + (((int64_t)i * iq.pre_p) >> 16);
++        q = q2 > 511 ? 511 : q2 < -512 ? -512 : (int32_t)q2;
++        iq_lut[k] = ((uint32_t)i & 0x3FFu) | (((uint32_t)q & 0x3FFu) << 10);
++        int64_t nr = (zr * 1073721611 - zi * 6588356) >> 30, ni = (zr * 6588356 + zi * 1073721611) >> 30;
++        zr = nr;
++        zi = ni;
++    }
++}
++
++/* 256 words from the lookup table: 8 rounds of 32 fully unrolled stores, two interleaved phase accumulators so that the load-use delay
++ * of the table lookup overlaps (a call costs about 38 cycles, so the call is per 256 words). */
++__attribute__((noinline)) static uint32_t iq_write_256(volatile uint32_t *vdst, uint32_t phase, uint32_t inc)
++{
++    uint32_t *dst = (uint32_t *)vdst; /* not volatile: a volatile store gets a memw barrier in front of it, one more cycle per word */
++    uint32_t pa = phase, pb = phase + inc, inc2 = inc * 2u, a, b;
++    for (unsigned r = 0; r < 8; r++, dst += 32) {
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[0] = a; dst[1] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[2] = a; dst[3] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[4] = a; dst[5] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[6] = a; dst[7] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[8] = a; dst[9] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[10] = a; dst[11] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[12] = a; dst[13] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[14] = a; dst[15] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[16] = a; dst[17] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[18] = a; dst[19] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[20] = a; dst[21] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[22] = a; dst[23] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[24] = a; dst[25] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[26] = a; dst[27] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[28] = a; dst[29] = b; pa += inc2; pb += inc2;
++        a = iq_lut[pa >> 22]; b = iq_lut[pb >> 22]; dst[30] = a; dst[31] = b; pa += inc2; pb += inc2;
++    }
++    __asm__ volatile("memw" ::: "memory");
++    return pa;
++}
++
++#define STREAM_BLOCK 256u
++#define STREAM_TAIL 512u
++#define STREAM_MARGIN 64u /* words the writer stays behind the reader */
++#define STREAM_WORD_CYC 6u
++
++static uint32_t iq_stream(unsigned amp)
++{
++    volatile uint32_t *bank2 = (volatile uint32_t *)IQ_BANK2;
++    const uint32_t base = 16383u; /* rate bit 0: 40 Msps */
++    uint32_t phase = 0, buffers, late = 0;
++    iq_build_lut(amp);
++    const uint32_t inc1 = iq.st_inc, inc2 = iq.st_inc2 ? iq.st_inc2 : iq.st_inc;
++    for (unsigned w = 0; w < IQ_WORDS; w += 256) /* buffer 0 before the first trigger */
++        phase = iq_write_256(bank2 + w, phase, inc1);
++
++    REG(IQ_DAC_REG) = base;
++    REG(IQ_DAC_REG) = base | (1u << 31);
++    uint32_t t0 = cpu_cycles();
++    const uint32_t end = t0 + iq.ms * 240000u;
++    buffers = 1;
++    for (uint32_t b = 1;; b++) { /* b: buffer being written */
++        const uint32_t inc = (b & 1u) ? inc2 : inc1;
++        phase += (uint32_t)(((uint64_t)inc * iq.st_g) >> 8); /* the pause between the buffers */
++        /* The last STREAM_TAIL words are written after the next trigger, so that nothing delays the trigger: this part has
++         * time (the reader reaches it only a whole buffer later), the trigger has none. */
++        for (unsigned w = 0; w < IQ_WORDS - STREAM_TAIL; w += STREAM_BLOCK) {
++            const uint32_t target = t0 + STREAM_WORD_CYC * (w + STREAM_BLOCK - 1 + STREAM_MARGIN);
++            while ((int32_t)(cpu_cycles() - target) < 0)
++                ;
++            if ((int32_t)(cpu_cycles() - target) > 400)
++                late++;
++            phase = iq_write_256(bank2 + w, phase, inc);
++        }
++        while (!(REG(IQ_DAC_REG) & (1u << 18))) /* the engine finishes the previous buffer: trigger at once */
++            ;
++        REG(IQ_DAC_REG) = base;
++        REG(IQ_DAC_REG) = base | (1u << 31);
++        t0 = cpu_cycles();
++        buffers++;
++        for (unsigned w = IQ_WORDS - STREAM_TAIL; w < IQ_WORDS; w += STREAM_BLOCK)
++            phase = iq_write_256(bank2 + w, phase, inc);
++        if ((int32_t)(cpu_cycles() - end) >= 0)
++            break; /* bank 2 holds a complete buffer (the one the engine is playing now) */
++    }
++    {
++        uint32_t t = cpu_cycles();
++        while (!(REG(IQ_DAC_REG) & (1u << 18)) && cpu_cycles() - t < 3u * 240000u)
++            ;
++    }
++    REG(IQ_DAC_REG) = 0;
++    return (late > 0xFFFF ? 0xFFFFu : late) << 16 | (buffers > 0xFFFF ? 0xFFFFu : buffers);
++}
++
++static uint32_t iq_stream_check(void)
++{
++    volatile uint32_t *bank2 = (volatile uint32_t *)IQ_BANK2;
++    uint32_t best_bad = 0xFFFFFFFFu, best_first = 0xFFFF;
++    for (unsigned k = 0; k < 1024; k++) { /* every table entry equal to word 0 is a candidate for the start phase */
++        if (iq_lut[k] != bank2[0])
++            continue;
++        uint32_t phase = (uint32_t)k << 22, bad = 0, first = 0xFFFF;
++        for (unsigned w = 0; w < IQ_WORDS && bad < best_bad; w++) {
++            if (bank2[w] != iq_lut[phase >> 22]) {
++                if (!bad)
++                    first = w;
++                bad++;
++            }
++            phase += iq.st_inc;
++        }
++        if (bad < best_bad) {
++            best_bad = bad;
++            best_first = first;
++        }
++    }
++    if (best_bad == 0xFFFFFFFFu)
++        return 0xFFFFFFFFu;
++    return (best_first << 16) | (best_bad > 0xFFFF ? 0xFFFFu : best_bad);
++}
++
++
++static uint32_t iq_stream_check(void);
++static uint32_t iq_wcheck(unsigned playing)
++{
++    volatile uint32_t *bank2 = (volatile uint32_t *)IQ_BANK2;
++    uint32_t phase = 0;
++    iq_build_lut(150);
++    if (playing) {
++        REG(IQ_DAC_REG) = 16383u;
++        REG(IQ_DAC_REG) = 16383u | (1u << 31);
++    }
++    if (playing == 2) { /* volatile stores, each with a memw barrier in front (7 cycles per word) */
++        for (unsigned w = 0; w < IQ_WORDS; w++) {
++            bank2[w] = iq_lut[phase >> 22];
++            phase += iq.st_inc;
++        }
++    } else if (playing == 3) { /* the same, but every word is stored twice */
++        for (unsigned w = 0; w < IQ_WORDS; w++) {
++            uint32_t v = iq_lut[phase >> 22];
++            bank2[w] = v;
++            bank2[w] = v;
++            phase += iq.st_inc;
++        }
++    } else {
++        for (unsigned w = 0; w < IQ_WORDS; w += 256)
++            phase = iq_write_256(bank2 + w, phase, iq.st_inc);
++    }
++    if (playing) {
++        while (!(REG(IQ_DAC_REG) & (1u << 18)))
++            ;
++        REG(IQ_DAC_REG) = 0;
++    }
++    return iq_stream_check();
++}
++
++
++#endif /* ESPDR_IQ_STREAM */
++
++#ifdef ESPDR_IQ_GDMA /* experiment E2, finished (docs/research/DESIGN-IQ-TX.md); built only with -DESPDR_IQ_GDMA */
++/* ---- E2: refill bank 2 with the GDMA memory-to-memory channel while the engine reads it ---- */
++#define IQ_BANK1 0x3FCC0000u
++#define IQ_DESC_BASE 0x3FCB1000u /* descriptors: bank 0, behind the 4 KiB lookup table */
++#define IQ_DESC_BYTES 2048u
++static uint32_t iq_gdma_cycles;
++
++static uint32_t iq_gdma(unsigned arg)
++{
++    const bool playing = arg & 1, burst = arg & 2;
++    volatile uint32_t *bank1 = (volatile uint32_t *)IQ_BANK1, *bank2 = (volatile uint32_t *)IQ_BANK2;
++    gdma_dev_t *dev = GDMA_LL_GET_HW(0);
++    uint32_t phase = 0;
++    iq_build_lut(150);
++    for (unsigned w = 0; w < IQ_WORDS; w += 256) /* the source */
++        phase = iq_write_256(bank1 + w, phase, iq.st_inc);
++    for (unsigned w = 0; w < IQ_WORDS; w++) /* the destination: zeros, so that a missing copy shows */
++        bank2[w] = 0;
++    const unsigned n = IQ_WORDS * 4 / IQ_DESC_BYTES;
++    dma_descriptor_t *tx = (dma_descriptor_t *)IQ_DESC_BASE, *rx = tx + n;
++    for (unsigned i = 0; i < n; i++) {
++        tx[i].dw0.size = IQ_DESC_BYTES;
++        tx[i].dw0.length = IQ_DESC_BYTES;
++        tx[i].dw0.err_eof = 0;
++        tx[i].dw0.suc_eof = i == n - 1;
++        tx[i].dw0.owner = 1;
++        tx[i].buffer = (void *)(IQ_BANK1 + i * IQ_DESC_BYTES);
++        tx[i].next = i == n - 1 ? NULL : &tx[i + 1];
++        rx[i].dw0.size = IQ_DESC_BYTES;
++        rx[i].dw0.length = 0;
++        rx[i].dw0.err_eof = 0;
++        rx[i].dw0.suc_eof = 0;
++        rx[i].dw0.owner = 1;
++        rx[i].buffer = (void *)(IQ_BANK2 + i * IQ_DESC_BYTES);
++        rx[i].next = i == n - 1 ? NULL : &rx[i + 1];
++    }
++    periph_ll_enable_clk_clear_rst(PERIPH_GDMA_MODULE);
++    gdma_ll_force_enable_reg_clock(dev, true);
++    gdma_ll_tx_reset_channel(dev, 0);
++    gdma_ll_rx_reset_channel(dev, 0);
++    gdma_ll_tx_connect_to_periph(dev, 0, GDMA_TRIG_PERIPH_M2M, 0);
++    gdma_ll_rx_connect_to_periph(dev, 0, GDMA_TRIG_PERIPH_M2M, 0);
++    gdma_ll_tx_enable_owner_check(dev, 0, false);
++    gdma_ll_rx_enable_owner_check(dev, 0, false);
++    gdma_ll_tx_enable_data_burst(dev, 0, burst);
++    gdma_ll_rx_enable_data_burst(dev, 0, burst);
++    if (burst) {
++        gdma_ll_tx_set_burst_size(dev, 0, 32);
++        gdma_ll_rx_set_burst_size(dev, 0, 32);
++    }
++    gdma_ll_rx_clear_interrupt_status(dev, 0, GDMA_LL_RX_EVENT_MASK);
++    gdma_ll_tx_clear_interrupt_status(dev, 0, GDMA_LL_TX_EVENT_MASK);
++    gdma_ll_rx_set_desc_addr(dev, 0, (uint32_t)rx);
++    gdma_ll_tx_set_desc_addr(dev, 0, (uint32_t)tx);
++    gdma_ll_rx_start(dev, 0);
++    if (playing) {
++        REG(IQ_DAC_REG) = 16383u;
++        REG(IQ_DAC_REG) = 16383u | (1u << 31);
++    }
++    uint32_t t = cpu_cycles();
++    gdma_ll_tx_start(dev, 0);
++    while (!(gdma_ll_rx_get_interrupt_status(dev, 0, true) & GDMA_LL_EVENT_RX_SUC_EOF) && cpu_cycles() - t < 20u * 240000u)
++        ;
++    iq_gdma_cycles = cpu_cycles() - t;
++    if (playing) {
++        while (!(REG(IQ_DAC_REG) & (1u << 18)))
++            ;
++        REG(IQ_DAC_REG) = 0;
++    }
++    uint32_t bad = 0, first = 0xFFFF;
++    for (unsigned w = 0; w < IQ_WORDS; w++)
++        if (bank2[w] != bank1[w]) {
++            if (!bad)
++                first = w;
++            bad++;
++        }
++    return (first << 16) | (bad > 0xFFFF ? 0xFFFFu : bad);
++}
++
++
++#endif /* ESPDR_IQ_GDMA */
++
++/* ---- chip temperature (the SoC's temperature sensor, as the SDK's temperature_sensor_ll.h and sar_periph_ctrl_common.c drive it) ---- */
++#include "soc/sens_struct.h"
++
++static uint32_t iq_play(uint32_t bits)
++{
++    const uint32_t base = bits & 0x0FF8BFFFu; /* the implemented bits except run (31) and done (18) */
++    uint32_t done = 0, timeouts = 0;
++    const uint32_t end = cpu_cycles() + iq.ms * 240000u;
++    while ((int32_t)(cpu_cycles() - end) < 0) {
++        REG(IQ_DAC_REG) = base;
++        REG(IQ_DAC_REG) = base | (1u << 31);
++        uint32_t t = cpu_cycles();
++        while (!(REG(IQ_DAC_REG) & (1u << 18)))
++            if (cpu_cycles() - t > 2u * 240000u) {
++                timeouts++;
++                break;
++            }
++        REG(IQ_DAC_REG) = base;
++        done++;
++        if (iq.gap_us) {
++            uint32_t g = cpu_cycles() + iq.gap_us * 240u;
++            while ((int32_t)(cpu_cycles() - g) < 0)
++                ;
++        }
++    }
++    REG(IQ_DAC_REG) = 0;
++    return (timeouts > 0xFFFF ? 0xFFFFu : timeouts) << 16 | (done > 0xFFFF ? 0xFFFFu : done);
++}
++
++/* ---- L2 of docs/research/PLAN-LORA-IQ.md: a LoRa frame symbol by symbol. The engine plays a short window per symbol; between two triggers (engine idle) the CPU copies the next window
++ * from a ring of the base chirp in bank 1 into bank 2. The symbol clock is the cycle counter; the end of every symbol is left out (the copy takes that time). ---- */
++static struct {
++    uint32_t nsym, w, os_q8, lp, tc, reps, pbits, ov;
++} lw = {.w = 788, .os_q8 = 6300, .lp = 600, .tc = 4727, .reps = 1, .ov = 400};
++
++__attribute__((noinline)) static uint32_t iq_lora(uint32_t report)
++{
++    const uint32_t *ring = (const uint32_t *)0x3FCC0000u;
++    uint32_t *dst = (uint32_t *)IQ_BANK2;
++    const uint16_t *syms = (const uint16_t *)0x3FCB1000u; /* capture bank 0 behind the lookup table */
++    const uint32_t base0 = lw.pbits & 0x0FF8BFFFu & ~0x3FFFu;
++    uint32_t late = 0, copy_cycles = 0, first_late = 0xFFFFu;
++    for (uint32_t rep = 0; rep < lw.reps; rep++) {
++        uint32_t next = cpu_cycles() + 4000u + 3u * lw.w; /* the first window has to be copied before the first trigger */
++        for (uint32_t i = 0; i < lw.nsym; i++) {
++            uint32_t code = syms[i], len = lw.w, play = lw.lp, period = lw.tc;
++            const uint32_t *src;
++            if (code & 0x8000u) {
++                src = ring + 2u * lw.w;
++            } else if (code & 0x4000u) {
++                next += lw.tc / 4u; /* the quarter down-chirp of the SFD is left out: silence for its time, and the next window is copied meanwhile */
++                continue;
++            } else {
++                src = ring + (((code & 0xFFFu) * lw.os_q8) >> 8);
++            }
++            uint32_t t = cpu_cycles();
++            for (uint32_t k = 0; k + 4u <= len; k += 4u) {
++                uint32_t a = src[k], b = src[k + 1], c = src[k + 2], d = src[k + 3];
++                dst[k] = a;
++                dst[k + 1] = b;
++                dst[k + 2] = c;
++                dst[k + 3] = d;
++            }
++            __asm__ volatile("memw" ::: "memory");
++            copy_cycles = cpu_cycles() - t;
++            if ((int32_t)(cpu_cycles() - next) > 0) {
++                late++;
++                if (first_late == 0xFFFFu)
++                    first_late = i;
++            } else {
++                while ((int32_t)(cpu_cycles() - next) < 0)
++                    ;
++            }
++            const uint32_t base = base0 | ((play - 1u) & 0x3FFFu);
++            REG(IQ_DAC_REG) = base;
++            REG(IQ_DAC_REG) = base | (1u << 31);
++            next += period;
++            uint32_t t1 = cpu_cycles();
++            while (!(REG(IQ_DAC_REG) & (1u << 18)))
++                if (cpu_cycles() - t1 > 240000u)
++                    break;
++            REG(IQ_DAC_REG) = base;
++        }
++        if (iq.gap_us) {
++            uint32_t g = cpu_cycles() + iq.gap_us * 240u;
++            while ((int32_t)(cpu_cycles() - g) < 0)
++                ;
++        }
++    }
++    REG(IQ_DAC_REG) = 0;
++    return (late > 0xFFFFu ? 0xFFFFu : late) << 16 | (report ? first_late : (copy_cycles > 0xFFFFu ? 0xFFFFu : copy_cycles));
++}
++
++/* Runs the stream that IQ_OP_STREAMTX asked for, if any. */
++bool radio_iq_stream(uint32_t *summary)
++{
++    if (!iq_stream_wanted)
++        return false;
++    iq_stream_wanted = false;
++    *summary = iq_stream_run();
++    iq_end(); /* un-key at once: after a lost host nothing else would until the idle watchdog */
++    iq.last_op = cpu_cycles();
++    return true;
++}
++
++unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value)
++{
++    iq.last_op = cpu_cycles();
++    if (op != IQ_OP_BEGIN && op != IQ_OP_END && op != IQ_OP_KEY_RAW && op < IQ_OP_ADDR && !iq.begun && op != IQ_OP_ROT_COS && op != IQ_OP_ROT_SIN && op != IQ_OP_MS)
++        return CTL_NOT_READY;
++    if (op == IQ_OP_BANK) {
++        if (arg > 2)
++            return CTL_BAD_ARGUMENT;
++        iq.bank = arg;
++        return CTL_OK;
++    }
++    if (op == IQ_OP_STREAMTX) {
++        if (!iq.keyed)
++            return CTL_NOT_READY;
++        iq_stream_wanted = true; /* main.c runs it after the response */
++        return CTL_OK;
++    }
++    if (op >= IQ_OP_RSET && op <= IQ_OP_CWBITS) {
++        if ((op == IQ_OP_RING || op == IQ_OP_CHECK) && !iq.keyed)
++            return CTL_NOT_READY;
++        unsigned st = iq_ring_op(op, arg, value);
++        iq.last_op = cpu_cycles();
++        return st;
++    }
++    switch (op) {
++    case IQ_OP_BEGIN: {
++        iq_end();
++        iq_skip_cal = arg & 1;
++        const int32_t steps = tx.max_steps;
++        tx.max_steps = -4; /* no offsets are added to the PLL word here, so any low byte of it will do */
++        unsigned st = radio_tx_begin(value);
++        tx.max_steps = steps;
++        iq.begun = st == CTL_OK;
++        return st;
++    }
++    case IQ_OP_KEY:
++        if (iq.keyed)
++            return CTL_BUSY;
++        start_tx_tone_step(1, 0, (int)(arg & 0xFF), 0, 0, 0);
++        iq.keyed = true;
++        REG(IQ_BANK_SELECT_REG) = (arg >> 8) & 7u; /* keying clears it; grant the bank after keying (never bank 3) */
++        *value = REG(IQ_BANK_SELECT_REG);
++        return CTL_OK;
++    case IQ_OP_KEY2:
++        if (iq.keyed)
++            return CTL_BUSY;
++        phy_txtone_start((int)(arg & 0xFFFF), 0, (int)((arg >> 16) & 0xFF));
++        iq.keyed = true;
++        REG(IQ_BANK_SELECT_REG) = (arg >> 24) & 7u;
++        *value = REG(IQ_BANK_SELECT_REG);
++        return CTL_OK;
++    case IQ_OP_KEY_RAW:
++        if (iq.keyed || iq.begun)
++            return CTL_BUSY;
++        phy_txtone_start((int)(arg & 0xFFFF), 0, (int)((arg >> 16) & 0xFF));
++        iq.keyed = iq.begun = true;
++        REG(IQ_BANK_SELECT_REG) = (arg >> 24) & 7u;
++        *value = REG(IQ_BANK_SELECT_REG);
++        return CTL_OK;
++    case IQ_OP_PWR: {
++        int32_t sum = 0;
++        const uint32_t base = iq.play_bits & 0x0FF8BFFFu;
++        for (unsigned k = 0; k < 64; k++) {
++            if (arg & 1) {
++                REG(IQ_DAC_REG) = base;
++                REG(IQ_DAC_REG) = base | (1u << 31);
++            }
++            sum += (int16_t)txtone_linear_pwr();
++            if (arg & 1) {
++                uint32_t t = cpu_cycles();
++                while (!(REG(IQ_DAC_REG) & (1u << 18)) && cpu_cycles() - t < 2u * 240000u)
++                    ;
++                REG(IQ_DAC_REG) = base;
++            }
++        }
++        *value = (uint32_t)sum;
++        return CTL_OK;
++    }
++    case IQ_OP_ROT2_COS:
++        iq.rot2_cos = (int32_t)arg;
++        return CTL_OK;
++    case IQ_OP_ROT2_SIN:
++        iq.rot2_sin = (int32_t)arg;
++        return CTL_OK;
++    case IQ_OP_STREAM_G:
++        iq.st_g = arg;
++        return CTL_OK;
++    case IQ_OP_STREAM_INC:
++        iq.st_inc = arg;
++        return CTL_OK;
++    case IQ_OP_STREAM_INC2:
++        iq.st_inc2 = arg;
++        return CTL_OK;
++#ifdef ESPDR_IQ_GDMA
++    case IQ_OP_GDMA:
++        *value = iq_gdma(arg & 3);
++        return CTL_OK;
++    case IQ_OP_GDMA_TIME:
++        *value = iq_gdma_cycles;
++        return CTL_OK;
++#endif
++    case IQ_OP_LDPOS:
++        if (arg >= IQ_WORDS)
++            return CTL_BAD_ARGUMENT;
++        iq.ld_pos = arg;
++        return CTL_OK;
++    case IQ_OP_LDI:
++        iq.ld_i = arg & 0x3FFu;
++        return CTL_OK;
++    case IQ_OP_LDQ:
++        if (iq.ld_pos >= IQ_WORDS)
++            return CTL_BAD_ARGUMENT;
++        ((volatile uint32_t *)(iq.ld_tgt ? 0x3FCC0000u : IQ_BANK2))[iq.ld_pos++] = iq.ld_i | ((arg & 0x3FFu) << 10);
++        return CTL_OK;
++    case IQ_OP_LDTGT:
++        iq.ld_tgt = arg & 1u;
++        return CTL_OK;
++    case IQ_OP_SYM:
++        if (lw.nsym >= 1500u)
++            return CTL_BAD_ARGUMENT;
++        ((volatile uint16_t *)0x3FCB1000u)[lw.nsym++] = (uint16_t)arg;
++        return CTL_OK;
++    case IQ_OP_SYMCLR:
++        lw.nsym = 0;
++        return CTL_OK;
++    case IQ_OP_LPAR: {
++        uint32_t v = arg & 0xFFFFFFu;
++        switch (arg >> 24) {
++        case 0: lw.w = v; break;
++        case 1: lw.os_q8 = v; break;
++        case 2: lw.lp = v; break;
++        case 3: lw.tc = v; break;
++        case 4: lw.reps = v; break;
++        case 5: lw.pbits = v; break;
++        case 6: lw.ov = v; break;
++        default: return CTL_BAD_ARGUMENT;
++        }
++        return CTL_OK;
++    }
++    case IQ_OP_LORA:
++        if (!lw.nsym || lw.w < 8u || lw.w > 8000u || lw.lp < 8u || lw.lp > lw.w)
++            return CTL_BAD_ARGUMENT;
++        *value = iq_lora(arg);
++        iq.last_op = cpu_cycles();
++        return CTL_OK;
++    case IQ_OP_GAP:
++        iq.gap_us = arg > 1000000u ? 1000000u : arg;
++        return CTL_OK;
++    case IQ_OP_TEMP:
++        *value = radio_tx_temp(arg);
++        return CTL_OK;
++#ifdef ESPDR_IQ_STREAM
++    case IQ_OP_WCHECK:
++        *value = iq_wcheck(arg & 3);
++        return CTL_OK;
++    case IQ_OP_STREAM_CHECK:
++        *value = iq_stream_check();
++        return CTL_OK;
++    case IQ_OP_STREAM:
++        if (arg < 1 || arg > 255)
++            return CTL_BAD_ARGUMENT;
++        *value = iq_stream(arg);
++        iq.last_op = cpu_cycles();
++        return CTL_OK;
++#endif
++    case IQ_OP_PRE_G:
++        iq.pre_g = (int32_t)arg;
++        return CTL_OK;
++    case IQ_OP_PRE_P:
++        iq.pre_p = (int32_t)arg;
++        return CTL_OK;
++    case IQ_OP_ANA_RD:
++        *value = esp_rom_regi2c_read(((arg >> 8) & 0xFF), ((arg >> 24) & 15) ? ((arg >> 24) & 15) : 1, arg & 0xFF);
++        return CTL_OK;
++    case IQ_OP_ANA_WR:
++        esp_rom_regi2c_write(((arg >> 8) & 0xFF), ((arg >> 24) & 15) ? ((arg >> 24) & 15) : 1, arg & 0xFF, (arg >> 16) & 0xFF);
++        return CTL_OK;
++    case IQ_OP_PBUS_RD:
++        *value = rom_pbus_rd((arg >> 4) & 15, arg & 15) & 511;
++        return CTL_OK;
++    case IQ_OP_PBUS_WR:
++        return pbus_write((arg >> 4) & 15, arg & 15, (arg >> 8) & 511) ? CTL_OK : CTL_FAILED;
++    case IQ_OP_GAIN:
++        tx_set_gain(arg & 0xFF);
++        return CTL_OK;
++    case IQ_OP_ROT_COS:
++        iq.rot_cos = (int32_t)arg;
++        return CTL_OK;
++    case IQ_OP_ROT_SIN:
++        iq.rot_sin = (int32_t)arg;
++        return CTL_OK;
++    case IQ_OP_FILL:
++        if ((arg & 0x3FF) > 511 || ((arg >> 16) & 15) > IQ_MODE_TWO)
++            return CTL_BAD_ARGUMENT;
++        *value = iq_fill(arg & 0x3FF, (arg >> 16) & 15);
++        return CTL_OK;
++    case IQ_OP_MS:
++        if (arg < 1 || arg > 3000)
++            return CTL_BAD_ARGUMENT;
++        iq.ms = arg;
++        return CTL_OK;
++    case IQ_OP_PLAY:
++        iq.play_bits = arg;
++        *value = iq_play(arg);
++        iq.last_op = cpu_cycles();
++        return CTL_OK;
++    case IQ_OP_END:
++        iq_end();
++        return CTL_OK;
++    case IQ_OP_ADDR:
++        if ((arg & 3) || !((arg >= 0x60000000u && arg <= 0x600FFFFCu) || (arg >= 0x3FCB0000u && arg <= 0x3FCDFFFCu)))
++            return CTL_BAD_ARGUMENT;
++        iq.addr = arg;
++        return CTL_OK;
++    case IQ_OP_POKE:
++        if (!iq.addr)
++            return CTL_NOT_READY;
++        if (iq.addr == IQ_BANK_SELECT_REG)
++            arg &= 7u; /* bank 3 overlaps the ROM's working data: never grant it */
++        REG(iq.addr) = arg;
++        return CTL_OK;
++    case IQ_OP_PEEK:
++        if (!iq.addr)
++            return CTL_NOT_READY;
++        *value = REG(iq.addr);
++        return CTL_OK;
++    default:
++        return CTL_UNKNOWN_OP;
++    }
++}
++#endif /* ESPDR_IQTEST */
+ #endif
+diff --git a/firmware/src/radio.h b/firmware/src/radio.h
+index 8324d6a..0ba2ab0 100644
+--- a/firmware/src/radio.h
++++ b/firmware/src/radio.h
+@@ -1,6 +1,7 @@
+ /* Receiver: PHY calibration, LO tuning, the ADC IQ path and its settings. */
+ #pragma once
+ 
++#include <stdbool.h>
+ #include <stdint.h>
+ 
+ /* Settings at boot. */
+@@ -35,6 +36,15 @@ unsigned radio_tx_set(unsigned op, uint32_t arg);
+ unsigned radio_tx_begin(uint32_t *word);
+ uint32_t radio_tx_temp(unsigned range); /* TX_OP_TEMP */
+ uint32_t radio_tx_run(void);
++#ifdef ESPDR_IQTEST
++/* research: runs the I/Q stream that IQ_OP_STREAMTX asked for; false if none was asked for */
++bool radio_iq_stream(uint32_t *summary);
++#endif
++#ifdef ESPDR_IQTEST
++/* Research ops of protocol/iqtest.h (op 50 .. 61). *value is the response value. */
++unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value);
++void radio_iq_watchdog(void); /* called from the command loop: ends a session that went quiet */
++#endif
+ #endif
+ 
+ /* The dump engine's control word for the selected sample rate (not running),
+diff --git a/src/espdr/cli_tx.py b/src/espdr/cli_tx.py
+index d740013..b4f1a75 100644
+--- a/src/espdr/cli_tx.py
++++ b/src/espdr/cli_tx.py
+@@ -8,7 +8,7 @@ import threading
+ import time
+ from pathlib import Path
+ 
+-from . import __version__, audio, board, config, iq, nb, polar, rtty, txlink, txmodes
++from . import __version__, audio, board, config, iq, lora_phy, nb, polar, rtty, txlink, txmodes
+ from .config import LICENCE_NOTICE
+ 
+ EPILOG = """\
+@@ -49,10 +49,11 @@ def build_parser():
+     p.add_argument("-V", "--version", action="version", version=f"espdr-tx {__version__}")
+     main = p.add_argument_group("what to send")
+     main.add_argument("-f", "--freq", type=float, metavar="MHZ", help="carrier frequency in MHz (2320 .. 2450); required")
+-    main.add_argument("-m", "--mode", choices=("fm", "usb", "lsb", "rtty", "iq"), default="fm",
++    main.add_argument("-m", "--mode", choices=("fm", "usb", "lsb", "rtty", "iq", "lora"), default="fm",
+                       help="fm: narrowband FM; usb or lsb: single sideband; rtty: text as two-tone FSK; iq: a complex baseband signal "
+-                           "with a constant envelope (M17, FSK, FM) from a file or a pipe, only its frequency is sent; for rtty and iq the "
+-                           "audio, FM and SSB options and --duration do not apply (default fm)")
++                           "with a constant envelope (M17, FSK, FM) from a file or a pipe, only its frequency is sent (any signal with --linear); lora (research): "
++                           "text as a LoRa frame of up to 80 kHz bandwidth, -f is its centre; for rtty, iq and lora the audio, FM and SSB "
++                           "options and --duration do not apply (default fm)")
+     src = p.add_argument_group("audio source")
+     src.add_argument("-i", "--input", metavar="SOURCE",
+                      help="a WAV file, '-' for a pipe on stdin (a WAV stream or raw samples), or 'soundcard' / 'soundcard:DEVICE' "
+@@ -96,14 +97,29 @@ def build_parser():
+     rt.add_argument("--repeat-count", type=int, default=1, metavar="N", help="send the text N times, 1 .. 999 (default 1)")
+     rt.add_argument("--repeat-interval", type=float, default=10.0, metavar="SECONDS",
+                     help="pause between two transmissions, 1 .. 86400; the transmitter is off in between (default 10)")
++    lo = p.add_argument_group("LoRa (-m lora, research)")
++    lo.add_argument("--sf", type=int, default=8, metavar="SF", help="spreading factor 5 .. 12 (default 8). Text comes from --text or --text-file, as for RTTY (the call sign belongs in it)")
++    lo.add_argument("--lora-bw", type=float, default=62500.0, metavar="HZ",
++                    help="bandwidth, 15000 .. 80000 (default 62500). The chirp follows the PLL word at 40 000 updates/s, so only narrow LoRa fits; -f is the centre and may be moved by up to 40 kHz "
++                         "so that the sweep stays inside one byte of the PLL word")
++    lo.add_argument("--lora-cr", type=int, default=1, metavar="N", help="coding rate 4/(4+N), N = 1 .. 4 (default 1)")
++    lo.add_argument("--lora-preamble", type=int, default=8, metavar="SYMBOLS", help="up-chirps before the sync word (default 8)")
++    lo.add_argument("--lora-sync", type=lambda v: int(v, 0), default=0x34, metavar="BYTE", help="sync word (default 0x34)")
+     iqg = p.add_argument_group("IQ input (-m iq)")
+     iqg.add_argument("--iq-rate", type=float, metavar="HZ", help="sample rate of the IQ input, at least the update rate; required with -m iq. "
+-                                                                  "The signal is centred on -f; its envelope is ignored")
++                                                                  "The signal is centred on -f; its envelope is ignored unless --linear is given")
+     iqg.add_argument("--iq-format", choices=sorted(iq.FORMATS), default="cf32", help="sample format of the IQ input: cf32 (float32 I and Q, "
+                                                                                      "GNU Radio complex), cs16 or cs8 (default cf32)")
+     iqg.add_argument("--iq-deviation", type=float, default=4000.0, metavar="HZ",
+                      help="the largest frequency excursion of the signal, 0 .. 15000: the transmitter keeps this much of its +-19 kHz range free "
+                           "when it moves the LO (default 4000, enough for M17)")
++    iqg.add_argument("--linear", action="store_true", help="research: send the IQ input with its amplitude through the chip's I/Q engine "
++                     "(any mode, also SSB or PSK31). From a source tree: build the research firmware first, see "
++                     "docs/research/IQ-TX-RING.md")
++    iqg.add_argument("--iq-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("GAIN", "PHASE"),
++                     help="--linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I")
++    iqg.add_argument("--dc-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("I", "Q"),
++                     help="--linear: carrier leak correction of this board in DAC units")
+     run = p.add_argument_group("session")
+     run.add_argument("--duration", type=float, metavar="SECONDS", help="stop after this many seconds (default: until the source ends)")
+     run.add_argument("--update-rate", type=int, default=40000, metavar="HZ", help="records per second sent to the chip, 8000 .. 40000 (default 40000)")
+@@ -132,6 +148,8 @@ def build_parser():
+ 
+ 
+ def _modulator(args, power_db, plan=None):
++    if args.mode == "lora":
++        return txmodes.FskModulator(rate=args.update_rate, power_db=power_db, static_hz=0.0, range_steps=plan["range_steps"])
+     if args.mode == "iq":
+         return polar.IqModulator(args.iq_rate, rate=args.update_rate, power_db=power_db, static_hz=plan["static_hz"])
+     if args.mode == "rtty":
+@@ -197,6 +215,75 @@ def _check_rtty(args):
+     return text
+ 
+ 
++def _check_lora(args):
++    """Arguments of -m lora; returns the payload bytes."""
++    if (args.text is None) == (args.text_file is None):
++        raise SystemExit("espdr-tx: -m lora needs exactly one of --text and --text-file")
++    if args.input or args.test_tone:
++        raise SystemExit("espdr-tx: -m lora sends text; -i and --test-tone are for the audio modes")
++    if not 5 <= args.sf <= 12:
++        raise SystemExit("espdr-tx: --sf must be between 5 and 12")
++    if not 15000 <= args.lora_bw <= 80000:
++        raise SystemExit("espdr-tx: --lora-bw must be between 15000 and 80000 Hz (the records follow the chirp at 40 000 updates/s)")
++    if not 1 <= args.lora_cr <= 4:
++        raise SystemExit("espdr-tx: --lora-cr must be between 1 and 4")
++    if not 6 <= args.lora_preamble <= 65535:
++        raise SystemExit("espdr-tx: --lora-preamble must be at least 6")
++    if not 1 <= args.repeat_count <= 999 or not 1 <= args.repeat_interval <= 86400:
++        raise SystemExit("espdr-tx: --repeat-count must be 1 .. 999 and --repeat-interval 1 .. 86400")
++    payload = _rtty_text(args).encode("latin-1", "replace")
++    if not 1 <= len(payload) <= 255:
++        raise SystemExit("espdr-tx: the LoRa payload must have 1 to 255 bytes")
++    if lora_phy.symbols_per_frame(len(payload), args.sf, args.lora_cr, args.lora_preamble) * (1 << args.sf) / args.lora_bw > 3500:
++        raise SystemExit("espdr-tx: the frame takes more than 3500 s")
++    return payload
++
++
++def _lora_plan(args):
++    """Where the chirp goes: the channel centre is the LO. The sweep needs range_steps PLL steps either side, and the low byte of the PLL word must stay
++    range_steps + 4 away from the ends of the byte (no carry), so the centre is moved to the nearest word that fits (at most 40 kHz)."""
++    ppm = 1.0 + args.ppm * 1e-6
++    range_steps = max(44, int(np_ceil(args.lora_bw / 2 / txlink.PLL_STEP_HZ)) + 3)
++    if range_steps > 90:
++        raise SystemExit("espdr-tx: the chirp is wider than the records can carry (90 PLL steps either side)")
++    margin = range_steps + 4
++    word = int(txlink.lo_word(int(round(args.freq * 1e6 / ppm))))
++    low = word & 0xFF
++    if low < margin:
++        word += margin - low
++    elif low > 255 - margin:
++        word -= low - (255 - margin)
++    lo_hz = int(round(txlink.word_hz(word) / 100.0) * 100)
++    for k in range(6):                                  # the chip works from the frequency in units of 100 Hz: make sure it lands on the same word
++        if txlink.lo_word(lo_hz) == word:
++            break
++        lo_hz += 100.0 if txlink.lo_word(lo_hz) < word else -100.0
++    return dict(lo_hz=lo_hz, centre_hz=txlink.word_hz(txlink.lo_word(lo_hz)) * ppm, range_steps=range_steps, moved_hz=txlink.word_hz(txlink.lo_word(lo_hz)) * ppm - args.freq * 1e6)
++
++
++class LoraStream:
++    """The frequency track of one LoRa frame, in blocks of 20 ms; fraction() says how much has been handed out."""
++
++    def __init__(self, payload, args):
++        self.track = lora_phy.frame_track(payload, args.sf, args.lora_bw, args.update_rate, args.lora_cr, args.lora_preamble, args.lora_sync)
++        self.pos = 0
++        self.duration = len(self.track) / args.update_rate
++
++    def blocks(self, size=800):
++        while self.pos < len(self.track):
++            b = self.track[self.pos:self.pos + size]
++            self.pos += len(b)
++            yield b
++
++    def fraction(self):
++        return self.pos / len(self.track)
++
++
++def np_ceil(x):
++    import math
++    return math.ceil(x)
++
++
+ def _rtty_plan(args):
+     """Where the two tones go. The lower tone is -f + mark; the board's LO is moved to a PLL word that is easy to program (txlink.choose_lo)
+     and a constant in every record makes up for the move, as far as the records reach (about +-19 kHz). The LO is the one the PLL word
+@@ -246,7 +333,7 @@ def _board_model(args):
+     return config.board_model(args.bridge_port)
+ 
+ 
+-def _thermal(args, session, out):
++def _thermal(args, session, out, rate=None):
+     """The drift correction for this transmission (espdr.thermal.Thermal) or None. 'auto' switches it on when the board has a model file."""
+     from . import thermal
+     mode, path = args.thermal, args.thermal_model
+@@ -269,8 +356,9 @@ def _thermal(args, session, out):
+             start_c = session.chip_temperature()
+         except (nb.CommandError, OSError) as e:
+             print(f"warning: the chip's temperature could not be read ({e}); assuming {start_c:g} C", file=out)
+-    c = thermal.Thermal(start_c, args.update_rate, args.freq * 1e6, params)
+-    peak = max(abs(c.correction_hz(int(args.update_rate * 150))))
++    rate = rate or args.update_rate
++    c = thermal.Thermal(start_c, rate, args.freq * 1e6, params)
++    peak = max(abs(c.correction_hz(int(rate * 150))))
+     print(f"thermal drift correction ({path or 'built-in model'}): chip {start_c:.1f} C {'(read)' if mode == 'sensor' else '(assumed)'}, "
+           f"up to {peak:.0f} Hz within 150 s", file=out)
+     return c
+@@ -280,7 +368,7 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
+     """One transmission: configure and begin the chip, feed it, report. Returns (the chip's summary, ended by the user)."""
+     import numpy as np
+     correct = _thermal(args, session, out)
+-    session.configure(lo_hz, args.update_rate, drift_hz=args.drift, limit_s=3600)
++    session.configure(lo_hz, args.update_rate, drift_hz=args.drift, limit_s=3600, range_steps=getattr(mod, "range_steps", None))
+     session.begin(expect_word=txlink.lo_word(lo_hz))
+ 
+     q = queue.Queue(maxsize=64)
+@@ -293,11 +381,11 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
+                 if stream is None:
+                     level[0] = 20 * np.log10(max(float(np.sqrt(np.mean(np.square(b)))), 1e-6))
+                 r = mod.process(b)
+-                q.put(correct.apply(r) if correct else r)
++                q.put(correct.apply(r, getattr(mod, "limit_q4", txmodes.MAX_Q4)) if correct else r)
+             if stream is None:
+                 for _ in range(10):                          # flush the filters with silence
+                     r = mod.process(np.zeros(160))
+-                    q.put(correct.apply(r) if correct else r)
++                    q.put(correct.apply(r, getattr(mod, "limit_q4", txmodes.MAX_Q4)) if correct else r)
+         except Exception as e:                                   # noqa: BLE001 - reported by the main thread
+             err.append(e)
+         finally:
+@@ -348,6 +436,83 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
+     return summary, by_user[0]
+ 
+ 
++def _run_linear(args, out):
++    """-m iq --linear: the I/Q engine of the research firmware (espdr.iqengine)."""
++    from . import iqengine
++    _check_iq(args)
++    if not txlink.TX_MIN_HZ + 50_000 <= args.freq * 1e6 <= txlink.TX_MAX_HZ - 50_000:
++        raise SystemExit(f"espdr-tx: {args.freq:g} MHz is too close to the edge of 2320 .. 2450 MHz for --linear")
++    lo_hz, actual, offset = iqengine.tune(args.freq * 1e6, args.ppm)
++    try:
++        shaper = iqengine.Shaper(args.iq_rate, args.power, offset, args.iq_correct[0], args.iq_correct[1], tuple(args.dc_correct))
++    except ValueError as e:
++        raise SystemExit(f"espdr-tx: {e}")
++    print(f"espdr-tx {__version__}: IQ with amplitude ({args.iq_rate:g} samples/s, {args.iq_format}) on {args.freq:.6f} MHz (LO {actual / 1e6:.6f} MHz, "
++          f"{offset:+.0f} Hz added to the samples), power {args.power:g} dB, image correction {args.iq_correct[0]:g} {args.iq_correct[1]:g}", file=out)
++    if not (_licence_accepted() or args.accept_licence):
++        print(LICENCE_NOTICE, file=out)
++        raise SystemExit("espdr-tx: read the notice above; run once with --accept-licence to confirm it")
++    if args.accept_licence and not _licence_accepted():
++        _accept_licence()
++    src = iq.open_iq(args.input, args.iq_rate, args.iq_format)
++    if args.dry_run:
++        print("dry run: nothing is sent and the board is not touched", file=out)
++        return 0
++    image = args.image or str(Path(__file__).resolve().parents[2] / "firmware" / "build-iqs" / "iq-source.bin")
++
++    def connect(load):
++        port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load=load, native=args.native, image=image,
++                            log=lambda m: print(m, file=out))
++        return nb.open_link(port)
++
++    link = connect("always" if args.reload else ("never" if args.no_load else "auto"))
++    if not iqengine.supported(link):
++        if args.no_load:
++            raise SystemExit("espdr-tx: the running firmware has no I/Q engine")
++        link.ser.close()
++        link = connect("always")
++    model = _thermal(args, txlink.Session(link), out, iqengine.HOST_RATE)
++    model_file = args.thermal_model or _board_model(args)
++    heat = Path(model_file).with_name("iq-heat-" + Path(model_file).stem.removeprefix("thermal-") + ".json") if model_file else None
++    shaper.drift = iqengine.Drift(model, heat) if model else None
++    stop, q, err = threading.Event(), queue.Queue(maxsize=16), []
++
++    def producer():
++        try:
++            for block in src.blocks():
++                if stop.is_set():
++                    break
++                q.put(shaper.process(block))
++        except Exception as e:                                   # noqa: BLE001 - reported by the main thread
++            err.append(e)
++        finally:
++            q.put(None)
++
++    threading.Thread(target=producer, daemon=True).start()
++    started, last = time.monotonic(), [0.0]
++
++    def on_status(ev):
++        if not args.quiet and time.monotonic() - last[0] > 0.5:
++            last[0] = time.monotonic()
++            print(f"\r  on air {last[0] - started:6.1f} s   buffer {ev['fill'] * 1000 // iqengine.HOST_RATE:4d} ms   underruns {ev['underruns']}   late {ev['late']}   ",
++                  end="", file=out, flush=True)
++
++    old = signal.signal(signal.SIGINT, lambda *_: stop.set())
++    try:
++        with iqengine.Engine(link, lo_hz) as engine:
++            summary = engine.stream(q, on_status=on_status, stop=stop)
++    finally:
++        signal.signal(signal.SIGINT, old)
++        if shaper.drift:
++            shaper.drift.save()
++    print("", file=out)
++    if err:
++        raise SystemExit(f"espdr-tx: {err[0]}")
++    print(f"done: {txlink.END_REASONS.get(summary['reason'], summary['reason'])}; underruns {summary['underruns']}, late banks {summary['late']}"
++          + (f", {shaper.clipped} samples limited to full scale" if shaper.clipped else ""), file=out)
++    return 0 if summary["reason"] in (0, 2) else 1
++
++
+ def run(args, out=None):
+     out = out or sys.stderr
+     if args.selftest:
+@@ -356,14 +521,18 @@ def run(args, out=None):
+         for line in audio.list_devices() or ["  (no sound card input found)"]:
+             print(line)
+         return 0
+-    is_rtty, is_iq = args.mode == "rtty", args.mode == "iq"
++    is_rtty, is_iq, is_lora = args.mode == "rtty", args.mode == "iq", args.mode == "lora"
++    if args.linear and not is_iq:
++        raise SystemExit("espdr-tx: --linear belongs to -m iq")
+     if args.freq is None:
+         raise SystemExit("espdr-tx: --freq is required (for example: espdr-tx -f 2350 -i speech.wav); see espdr-tx -h")
+     if is_rtty:
+         text = _check_rtty(args)
++    elif is_lora:
++        payload = _check_lora(args)
+     else:
+         if args.text is not None or args.text_file is not None or args.repeat_count != 1:
+-            raise SystemExit("espdr-tx: --text, --text-file and --repeat-count belong to -m rtty")
++            raise SystemExit("espdr-tx: --text, --text-file and --repeat-count belong to -m rtty and -m lora")
+         if is_iq:
+             _check_iq(args)
+         elif args.iq_rate is not None:
+@@ -372,17 +541,25 @@ def run(args, out=None):
+             raise SystemExit("espdr-tx: give an audio source with -i (a WAV file, '-' for stdin, or 'soundcard') or use --test-tone")
+     if not txlink.TX_MIN_HZ / 1e6 <= args.freq <= txlink.TX_MAX_HZ / 1e6:
+         raise SystemExit(f"espdr-tx: {args.freq:g} MHz is outside 2320 .. 2450 MHz, the only range this transmitter sends in")
++    if args.linear:
++        return _run_linear(args, out)
+     if not 8000 <= args.update_rate <= 40000 or args.update_rate % 8000:
+         raise SystemExit("espdr-tx: --update-rate must be 8000, 16000, 24000, 32000 or 40000")
+     if not 0 <= args.carrier <= 0.9:
+         raise SystemExit("espdr-tx: --carrier must be between 0 and 0.9")
+-    plan = _rtty_plan(args) if is_rtty else _iq_plan(args) if is_iq else None
++    plan = _rtty_plan(args) if is_rtty else _iq_plan(args) if is_iq else _lora_plan(args) if is_lora else None
+     try:
+         mod = _modulator(args, args.power, plan)
+     except ValueError as e:
+         raise SystemExit(f"espdr-tx: {e}")
+ 
+-    if is_rtty:
++    if is_lora:
++        lo_hz = plan["lo_hz"]
++        probe = LoraStream(payload, args)
++        print(f"espdr-tx {__version__}: LoRa SF{args.sf}, bandwidth {args.lora_bw / 1e3:g} kHz, CR 4/{4 + args.lora_cr}, centre {plan['centre_hz'] / 1e6:.6f} MHz "
++              f"({plan['moved_hz'] / 1e3:+.1f} kHz from -f), {len(payload)} bytes, one frame {probe.duration * 1e3:.0f} ms, range {plan['range_steps']} steps, "
++              f"power {args.power:g} dB, gain code {txmodes.peak_code(args.power)}, {args.update_rate} updates/s", file=out)
++    elif is_rtty:
+         lo_hz = plan["lo_hz"]
+         frames = rtty.message_frames(text, args.baud_rate)
+         duration = rtty.duration_s(frames, args.baud_rate)
+@@ -422,6 +599,9 @@ def run(args, out=None):
+ 
+     def sources():
+         stop = threading.Event()
++        if is_lora:
++            stream = LoraStream(payload, args)
++            return stop, stream.blocks(), None, f"LoRa frame, {len(payload)} bytes", stream
+         if is_rtty:
+             stream = rtty.OffsetStream(frames, args.update_rate, args.baud_rate, plan["shift_nominal"], args.reverse, args.edge)
+             return stop, stream.blocks(), None, f"RTTY text, {len(text)} characters", stream
+diff --git a/src/espdr/sim.py b/src/espdr/sim.py
+index 0261ce0..6393218 100644
+--- a/src/espdr/sim.py
++++ b/src/espdr/sim.py
+@@ -115,6 +115,10 @@ class SimTx:
+             p["drift"] = v
+         elif op == tl.TX_OP_TEMP and self.flags & 2:
+             self._resp(op, 0, (arg << 24) | int(16 * (42.0 + 27.88 * (arg - 2) + 20.52) / 0.4386), seq)
++        elif op == tl.TX_OP_RANGE and self.flags & 2:
++            ok = 44 <= arg <= 90
++            p["range"] = arg if ok else p.get("range", 44)
++            self._resp(op, 0 if ok else nb.CTL_BAD_ARGUMENT, 0, seq)
+         elif op == tl.TX_OP_LIMIT and self.flags & 2:
+             ok = 1 <= arg <= 3600
+             p["limit"] = arg if ok else p["limit"]
+@@ -122,7 +126,8 @@ class SimTx:
+         elif op == tl.TX_OP_BEGIN and self.flags & 2:
+             word = tl.lo_word(p["lo"]) if p["lo"] else 0
+             low = word & 0xFF
+-            if not p["lo"] or low < tl.TX_LOW_MARGIN or low > 255 - tl.TX_LOW_MARGIN:
++            margin = p.get("range", 44) + 4
++            if not p["lo"] or low < margin or low > 255 - margin:
+                 self._resp(op, nb.CTL_BAD_ARGUMENT, word, seq)
+                 return
+             self._resp(op, 0, word, seq)
+diff --git a/src/espdr/thermal.py b/src/espdr/thermal.py
+index b80e3e1..c53df71 100644
+--- a/src/espdr/thermal.py
++++ b/src/espdr/thermal.py
+@@ -24,6 +24,10 @@ DEFAULT = dict(
+     early_hz=1118,                       # slow rise at the switch-on that does not follow the sensor (Hz at 2350 MHz): early_hz * (1 - exp(-t / early_tau))
+     early_tau=67,
+     early_cold_c=0.0,                    # the transient scales with (idle_ref - start temperature) / early_cold_c, 0 = fixed size
++    early_lag=0.0,                       # s; above 0 the rise has two such lags instead of early_tau: it starts flat
++    iq_early_hz=2250,                    # the switch-on rise of the research I/Q path (espdr.iqengine), measured on one board
++    iq_early_lag=2.85,
++    iq_cool_tau=16,                      # s, that rise dies away with this time constant once the transmission has ended
+ )
+ 
+ 
+@@ -51,7 +55,10 @@ def error_hz(t, start_c, p, carrier_hz=REF_HZ):
+     e = p["k"] * x ** 2 + p["k3"] * x ** 3
+     if p["early_hz"]:
+         scale = 1.0 if not p["early_cold_c"] else max(0.0, (p["idle"] - start_c) / p["early_cold_c"] + 1.0)
+-        e = e + p["early_hz"] * scale * (1.0 - np.exp(-t / p["early_tau"]))
++        lag = p.get("early_lag", 0.0)
++        left = (1.0 + t / lag) * np.exp(-t / lag) if lag > 0 else np.exp(-t / p["early_tau"])     # share of the rise still to come
++        full = p["early_hz"] * scale
++        e = e + full - (full - p.get("early_start", 0.0)) * left     # early_start: what is left over from the transmission before
+     return e * carrier_hz / REF_HZ
+ 
+ 
+@@ -68,7 +75,7 @@ class Thermal:
+         t = (self.n + np.arange(n)) / self.rate
+         return -error_hz(t, self.start_c, self.p, self.carrier_hz)
+ 
+-    def apply(self, records):
++    def apply(self, records, limit=MAX_Q4):
+         """records: uint32 array of the transmit protocol. Returns a copy with the correction added to the frequency field (whole record units,
+         the rounding error carried on so that the mean is exact)."""
+         n = len(records)
+@@ -81,5 +88,5 @@ class Thermal:
+         self.carry = float(cum[-1] - whole[-1])
+         self.n += n
+         q4 = (records & 0xFFFF).astype(np.uint16).view(np.int16).astype(np.int32)
+-        q4 = np.clip(q4 + add.astype(np.int32), -MAX_Q4, MAX_Q4).astype(np.int16)
++        q4 = np.clip(q4 + add.astype(np.int32), -limit, limit).astype(np.int16)
+         return (records & np.uint32(0xFFFF0000)) | q4.view(np.uint16).astype(np.uint32)
+diff --git a/src/espdr/txlink.py b/src/espdr/txlink.py
+index 66c058d..d82cbef 100644
+--- a/src/espdr/txlink.py
++++ b/src/espdr/txlink.py
+@@ -10,7 +10,7 @@ import numpy as np
+ 
+ from . import nb
+ 
+-TX_OP_LO, TX_OP_RATE, TX_OP_DRIFT, TX_OP_LIMIT, TX_OP_BEGIN, TX_OP_END, TX_OP_TEMP = 40, 41, 42, 43, 44, 45, 46
++TX_OP_LO, TX_OP_RATE, TX_OP_DRIFT, TX_OP_LIMIT, TX_OP_BEGIN, TX_OP_END, TX_OP_TEMP, TX_OP_RANGE = 40, 41, 42, 43, 44, 45, 46, 47
+ TX_MIN_HZ, TX_MAX_HZ = 2_320_000_000, 2_450_000_000
+ TX_LOW_MARGIN = 48
+ TX_STATUS_MAGIC, TX_STATUS_BYTES = 0xB6, 8
+@@ -112,12 +112,14 @@ class Session:
+         self.status = None          # last status frame
+         self.summary = None
+ 
+-    def configure(self, lo_hz, rate, drift_hz=0, limit_s=600):
++    def configure(self, lo_hz, rate, drift_hz=0, limit_s=600, range_steps=None):
+         c = self.link.command
+         c(TX_OP_LO, int(round(lo_hz / 100.0)), allow=(nb.CTL_OK,))
+         c(TX_OP_RATE, int(rate))
+         c(TX_OP_DRIFT, int(drift_hz) & 0xFFFF)
+         c(TX_OP_LIMIT, int(limit_s))
++        if range_steps and range_steps != 44:
++            c(TX_OP_RANGE, int(range_steps))          # wider offsets for LoRa chirps; older firmware answers 'unknown op'
+ 
+     def chip_temperature(self):
+         """The chip's temperature in degrees C from its sensor (between sessions only). Range 2 is the SDK's default, range 1 takes over when it saturates."""
+diff --git a/src/espdr/txmodes.py b/src/espdr/txmodes.py
+index c2c9b17..ef6779f 100644
+--- a/src/espdr/txmodes.py
++++ b/src/espdr/txmodes.py
+@@ -49,8 +49,8 @@ def codes_for_levels(level, peak):
+     return np.clip(np.rint(codes), peak, GAIN_WEAKEST).astype(np.uint32)
+ 
+ 
+-def pack(q4, codes, end=False):
+-    q4 = np.clip(np.rint(q4), -MAX_Q4, MAX_Q4).astype(np.int16)
++def pack(q4, codes, end=False, limit=MAX_Q4):
++    q4 = np.clip(np.rint(q4), -limit, limit).astype(np.int16)
+     rec = q4.view(np.uint16).astype(np.uint32) | (np.asarray(codes, dtype=np.uint32) << 16)
+     if end and len(rec):
+         rec[-1] |= np.uint32(1 << 24)
+@@ -111,10 +111,12 @@ class FskModulator:
+ 
+     name = "RTTY"
+ 
+-    def __init__(self, rate=40000, power_db=0.0, static_hz=0.0):
++    def __init__(self, rate=40000, power_db=0.0, static_hz=0.0, range_steps=None):
+         self.rate = rate
+         self.code = peak_code(power_db)
+         self.static_q4 = int(round(static_hz / Q4_HZ))
++        self.range_steps = range_steps                                       # wider offsets than 44 steps (LoRa chirps): TX_OP_RANGE
++        self.limit_q4 = (range_steps - 2) * 16 if range_steps else MAX_Q4
+ 
+     @property
+     def static_hz(self):
+@@ -122,7 +124,7 @@ class FskModulator:
+ 
+     def process(self, offsets_hz):
+         y = np.asarray(offsets_hz, dtype=float)
+-        return pack(np.rint(y / Q4_HZ) + self.static_q4, np.full(len(y), self.code, dtype=np.uint32))
++        return pack(np.rint(y / Q4_HZ) + self.static_q4, np.full(len(y), self.code, dtype=np.uint32), limit=self.limit_q4)
+ 
+ 
+ class SsbModulator:

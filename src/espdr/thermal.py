@@ -2,7 +2,7 @@
 
 The board's frequency follows its crystal, whose frequency has a turning point (a parabola) around a temperature T0. A transmission heats the chip within
 minutes from its idle temperature (about 42 C) towards 56 C. The chip's own sensor (TX_OP_TEMP) gives the start temperature; the rest is a model fitted to
-measurements on one board (docs/research/FREQUENCY-DRIFT.md on the research branch). The default numbers are those of that board: a measurement series
+measurements on one board (docs/research/FREQUENCY-DRIFT.md). The default numbers are those of that board: a measurement series
 on another board (scripts/drift/) gives its own, which --thermal-model takes from a JSON file.
 """
 import json
