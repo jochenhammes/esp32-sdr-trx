@@ -1,7 +1,7 @@
 # The transmitter: FM and SSB voice, RTTY and IQ signals from an ESP32-S3
 
 **Boards:** the ESP32-S3 (everything on this page) and, experimentally, the ESP32-C3 (transmitting only; see
-[firmware-c3](../firmware-c3/README.md) for building and flashing and [C3-TX.md](research/C3-TX.md) for how it performs). The figures on this page were
+[firmware-c3](../firmware-c3/README.md) and [C3-TX.md](research/C3-TX.md) for how it performs). The figures on this page were
 measured on the S3.
 
 `espdr-tx` sends narrowband FM or single-sideband voice, or RTTY text, from an ESP32-S3 board on the 13 cm band (2320 to 2450 MHz). It uses the chip's Wi-Fi test tone, which can be steered in frequency and amplitude (polar modulation), and that is enough for voice and for RTTY.
@@ -23,7 +23,8 @@ is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals
 
 ## What you need
 
-* With an ESP32-C3: one USB cable; its firmware stays in the flash and `espdr-tx` leaves it alone. The next point is about the S3.
+* With an ESP32-C3: one USB cable. Its firmware lives in its flash; `espdr-tx` writes it there when the C3 does not have it or has an older
+  one, which **replaces whatever the flash held**. The next point is about the S3.
 * An ESP32-S3 board with two USB ports and a cable for each ([hardware notes](receiver.md#requirements)). Both tools use the second port (the
   USB-UART bridge) to load the firmware; the board's own USB port carries the audio data.
 * `esp32-sdr-trx` installed ([README](../README.md#install)). For a sound card as a source also `sounddevice` and, on Linux, PortAudio

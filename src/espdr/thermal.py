@@ -30,9 +30,14 @@ DEFAULT = dict(
     iq_cool_tau=16,                      # s, that rise dies away with this time constant once the transmission has ended
 )
 
+# The same for an ESP32-C3 (a Super Mini, docs/research/C3-TX.md). Another crystal and another layout: its frequency first falls fast (a
+# negative switch-on rise) and the chip heats in half a minute. It holds less well than the S3's model does on the S3.
+C3_DEFAULT = dict(DEFAULT, t0=57.26, k=25.84, k3=0.861, t_inf=70.85, tau_chip=33.0, tau_xtal=0.76, idle=47.0, early_hz=-2359.0,
+                  early_tau=5.06)
 
-def load_params(path=None):
-    p = dict(DEFAULT)
+
+def load_params(path=None, base=DEFAULT):
+    p = dict(base)
     if path:
         with open(path) as f:
             p.update({k: float(v) for k, v in json.load(f).items() if k in DEFAULT})

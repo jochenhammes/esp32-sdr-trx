@@ -43,6 +43,11 @@ jobs:
             xtensa-esp32s3-elf-objdump -h firmware/build-$d/iq-source.elf > sections-$d.txt
             grep -qE "\.flash\.rodata .* 3c000020 " sections-$d.txt && grep -qE "\.flash\.text .* 42000020 " sections-$d.txt
           done
+      - name: Build the ESP32-C3 transmitter (one merged image: bootloader, partition table, application)
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -C firmware-c3 build
+          idf.py -C firmware-c3 merge-bin -o c3.bin
       - name: The receiver image has no transmit code, the transmitter image has
         run: |
           . "$IDF_PATH/export.sh"
@@ -62,6 +67,7 @@ jobs:
           path: |
             firmware/build-rx/iq-source.bin
             firmware/build-tx/iq-source.bin
+            firmware-c3/build/c3.bin
             SHA256SUMS
 
   package:
@@ -82,6 +88,7 @@ jobs:
           cp images/firmware/build-rx/iq-source.bin src/espdr/images/rx.bin
           cp images/firmware/build-tx/iq-source.bin src/espdr/images/tx.bin
           cp firmware/flash/bootloader.bin firmware/flash/partition-table.bin src/espdr/images/
+          cp images/firmware-c3/build/c3.bin src/espdr/images/c3.bin
           pip install build
           python -m build --wheel
       - name: Install the wheel into a clean environment and run both commands
@@ -96,6 +103,7 @@ jobs:
           from espdr import board
           for kind in ("rx", "tx"):
               print(kind, board.image_path(kind))
+          print("c3", board.c3_parts())
           PY
       - name: The install script works (clean prefix, no sudo) and the commands run without activating the venv
         run: |

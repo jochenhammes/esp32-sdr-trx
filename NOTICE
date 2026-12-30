@@ -23,10 +23,10 @@ ESP-IDF; what applies to them follows from that.
 | Host tools (`src/espdr`), documentation, and all source not listed below | 0BSD | LICENSE |
 | `firmware/src/iq_stream.c`, `iq_stream.h` | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
 | `firmware-c3/main/iq_stream_c3.c`, `iq_stream_c3.h` (the port of the two above to the ESP32-C3) | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
-| The **ESP32-C3 image** that you build from `firmware-c3/`, which contains `iq_stream_c3.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
+| The **ESP32-C3 image** (`c3.bin`, `esp32-sdr-trx-c3.bin`: bootloader, partition table and application in one file), which contains `iq_stream_c3.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
 | The **transmitter image** (`tx.bin`, `esp32-sdr-trx-tx.bin`), which contains `iq_stream.c` | GPL-3.0-or-later as a whole | LICENSES/GPL-3.0-or-later.txt |
-| ESP-IDF code inside both images, the PHY library `libphy.a`, and the second-stage bootloader and partition table (`bootloader.bin`, `partition-table.bin`), all Copyright Espressif Systems | Apache-2.0 | LICENSES/Apache-2.0.txt |
-| GCC support routines (libgcc) inside both images | GPL-3.0 with the GCC Runtime Library Exception | - |
+| ESP-IDF code inside the images, the PHY library `libphy.a`, and the second-stage bootloader and partition table (`bootloader.bin`, `partition-table.bin`), all Copyright Espressif Systems | Apache-2.0 | LICENSES/Apache-2.0.txt |
+| GCC support routines (libgcc) inside the images | GPL-3.0 with the GCC Runtime Library Exception | - |
 | Research archive, not built or shipped: `docs/research/archive/firmware/src/iq_ring.c` (follows NoModem, see below) and `docs/research/archive/src/espdr/lora_phy.py` (written for this project with Claude, its transmit chain ported from the sources of gr-lora_sdr, https://github.com/tapparelj/gr-lora_sdr, GPL-3.0) | GPL-3.0-or-later | LICENSES/GPL-3.0-or-later.txt |
 
 The receiver image contains no GPL code of this project.
@@ -43,5 +43,5 @@ Source of the firmware images
 -----------------------------
 
 The complete source of the images of a release `vX.Y.Z` is the tag `vX.Y.Z` of https://github.com/jochenhammes/esp32-sdr-trx (the
-release page offers it as an archive next to the images). It builds with ESP-IDF v5.5.5: `make -C firmware images`. The version of the
+release page offers it as an archive next to the images). It builds with ESP-IDF v5.5.5: `make -C firmware images`, and `idf.py -C firmware-c3 build` for the ESP32-C3. The version of the
 package is that of the tag. ESP-IDF itself: https://github.com/espressif/esp-idf, tag v5.5.5.

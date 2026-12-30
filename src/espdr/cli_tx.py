@@ -1,4 +1,4 @@
-"""espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 board on the 13 cm band."""
+"""espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 or ESP32-C3 board on the 13 cm band."""
 import argparse
 import queue
 import re
@@ -29,6 +29,10 @@ examples:
 The first time, add --accept-licence (the notice you accept is printed). The transmitter firmware is loaded into the board's RAM
 automatically when it is not running (this needs the board's UART USB port as well; --no-load forbids it). A reset, or
 `--restore`, brings back the receiver from the flash.
+
+An ESP32-C3 needs one USB cable only. Its firmware lives in its flash: the tool writes it there when it finds a C3 without it or with an
+older one (--reload writes it again, --no-load forbids it). Writing replaces whatever the C3's flash held.
+esptool is downloaded the first time it is needed, if it is not installed.
 """
 
 
@@ -120,7 +124,7 @@ def build_parser():
                           "temperature, 'auto' (default) is 'sensor' if the board has a model file (thermal-SERIAL.json, SERIAL being that of its USB-UART bridge, or thermal.json "
                           "in the configuration directory, or --thermal-model) and 'off' otherwise")
     run.add_argument("--thermal-model", metavar="FILE", help="JSON file with the thermal model's numbers of this board (see espdr.thermal.DEFAULT and scripts/drift/fit_thermal.py); "
-                                                              "without it 'sensor' and 'nominal' use the built-in numbers of the first tested board")
+                                                              "without it 'sensor' and 'nominal' use the built-in numbers of the first tested board (of an S3 or of a C3)")
     run.add_argument("--drift", type=int, default=None, metavar="HZ",
                      help="thermal frequency drift to cancel at switch-on, measured on one S3 board (default 210, on an ESP32-C3 0; 0 = off)")
     run.add_argument("--dry-run", action="store_true", help="show the settings and send nothing (the board is not touched)")
@@ -267,10 +271,8 @@ def _thermal(args, session, out, rate=None):
         mode = "sensor"
     if mode == "off":
         return None
-    if getattr(args, "c3_mac", None) and not path:
-        raise SystemExit("espdr-tx: there is no built-in thermal model for an ESP32-C3; give one with --thermal-model")
     try:
-        params = thermal.load_params(path)
+        params = thermal.load_params(path, thermal.C3_DEFAULT if getattr(args, "c3_mac", None) else thermal.DEFAULT)
     except (OSError, ValueError) as e:
         raise SystemExit(f"espdr-tx: cannot read the thermal model {path}: {e}")
     start_c = params["idle"]

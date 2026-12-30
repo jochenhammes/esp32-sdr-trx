@@ -10,7 +10,8 @@ readme = "README.md"
 license = "0BSD AND GPL-3.0-or-later AND Apache-2.0"   # the package carries the firmware images; see NOTICE
 license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.21", "pyserial>=3.5", "esptool>=5.0"]
+# esptool is not a dependency: espdr.board downloads it the first time firmware has to be written into a board
+dependencies = ["numpy>=1.21", "pyserial>=3.5"]
 
 [project.optional-dependencies]
 audio = ["sounddevice>=0.4"]

@@ -121,3 +121,11 @@ def test_a_c3_never_gets_an_s3s_iq_correction(monkeypatch, tmp_path):
     assert config.iq_correction() == ((0.1, 0.2), (1.0, 2.0))
     (tmp_path / "iq-board-c3-3c0d0d000001.json").write_text('{"iq": [0, 0], "dc": [3, 4]}')
     assert config.iq_correction(c3_mac="3c0d0d000001") == ((0.0, 0.0), (3.0, 4.0))
+
+
+def test_a_c3_has_its_own_built_in_numbers(tmp_path):
+    p = thermal.load_params(None, thermal.C3_DEFAULT)
+    assert p["t0"] != thermal.DEFAULT["t0"] and p["early_hz"] < 0
+    f = tmp_path / "m.json"
+    f.write_text('{"t0": 50}')
+    assert thermal.load_params(f, thermal.C3_DEFAULT)["t0"] == 50 and thermal.load_params(f, thermal.C3_DEFAULT)["idle"] == 47

@@ -7,5 +7,8 @@ mkdir -p "$dst"
 cp firmware/build-rx/iq-source.bin "$dst/rx.bin"
 cp firmware/build-tx/iq-source.bin "$dst/tx.bin"
 cp firmware/flash/bootloader.bin firmware/flash/partition-table.bin "$dst/"
-( cd "$dst" && sha256sum rx.bin tx.bin bootloader.bin partition-table.bin > SHA256SUMS.txt )
+files="rx.bin tx.bin bootloader.bin partition-table.bin"
+# the ESP32-C3's merged image, if it was built: idf.py -C firmware-c3 build && idf.py -C firmware-c3 merge-bin -o c3.bin
+if [ -f firmware-c3/build/c3.bin ]; then cp firmware-c3/build/c3.bin "$dst/c3.bin"; files="$files c3.bin"; fi
+( cd "$dst" && sha256sum $files > SHA256SUMS.txt )
 echo "staged in $dst:"; ls -l "$dst"

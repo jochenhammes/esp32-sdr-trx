@@ -97,10 +97,75 @@ static inline bool tune_pll(uint32_t word)
     return true;
 }
 
+/* The transmitter's output circuit is tuned by a capacitor bank (analog block 0x6B, register 2, bits 0..6), and its tuning decides how hard
+ * the power amplifier is driven: over more than 20 dB at 2350 MHz. The PHY library calibrates it on the Wi-Fi channels, far from that
+ * resonance, and its search failed when the chip was cold: after such a start the transmitter was overdriven by 5 dB (two tones:
+ * third-order intermodulation -7 dB instead of -47 dB). So the resonance is searched here, at the session's own frequency, with the chip's
+ * power detector, and the drive is then set by the amplifier's gain code. Nothing is left to the calibration at the start. */
+#define I2C_TXCAP 0x6B
+#define TX_RF_GAIN 115u             /* of the library's own codes (127 .. 0): the strongest one measured linear at resonance */
+#define DETECTOR_FULL 3350u         /* the detector no longer follows above this */
+#define DETECTOR_WEAK 2500u         /* too little to find a clear maximum below this */
+extern int get_tone_sar_dout(int n);
+extern uint8_t phy_param[];                 /* the PHY library's data; the layout is that of ESP-IDF v5.5.5 */
+
+static struct { uint8_t cap, tone_gain; uint16_t detector; } resonance;
+static struct { uint8_t rf; int16_t cap; } drive = {TX_RF_GAIN, -1}; /* the research build changes these */
+
+static inline void tx_resonate(void)
+{
+    uint8_t keep = analog_read(I2C_TXCAP, 2) & 0x80u;
+    int tone = 96; /* gain code of the search tone: smaller is stronger */
+    for (unsigned pass = 0;; pass++) {
+        unsigned best = 0, at = 0;
+        start_tx_tone_step(1, 128, tone, 0, 0, 0);
+        esp_rom_delay_us(50);
+        for (unsigned cap = 0; cap < 128; cap++) {
+            analog_write(I2C_TXCAP, 2, (uint8_t)(keep | cap));
+            esp_rom_delay_us(5);
+            unsigned level = (unsigned)get_tone_sar_dout(1) & 0xFFFFu;
+            if (level > best) {
+                best = level;
+                at = cap;
+            }
+        }
+        start_tx_tone_step(0, 0, 0, 0, 0, 0);
+        resonance.cap = (uint8_t)at;
+        resonance.tone_gain = (uint8_t)tone;
+        resonance.detector = (uint16_t)best;
+        if (pass < 3 && best >= DETECTOR_FULL && tone < 120)
+            tone += 12;
+        else if (pass < 3 && best < DETECTOR_WEAK && tone > 64)
+            tone -= 16;
+        else
+            break;
+    }
+    analog_write(I2C_TXCAP, 2, (uint8_t)(keep | resonance.cap));
+}
+
+/* txcal_debuge_mode(), the library's transmit test mode, with our amplifier gain code: it takes the code from the entry phy_param[163] of a
+ * table at phy_param[14] and sets the mixer's DC offset (which cancels the carrier leak) after it, so the code is put into that entry for
+ * the call. Setting the gain afterwards with the ROM's rom_pbus_xpd_tx_on() lost the DC offset: the leak rose by 40 dB. */
+static inline bool tx_test_mode(void)
+{
+    unsigned at = phy_param[163];
+    if (at > 15)
+        return false;
+    uint8_t own = phy_param[14 + at];
+    phy_param[14 + at] = drive.rf;
+    txcal_debuge_mode();
+    phy_param[14 + at] = own;
+    return true;
+}
+
 static inline bool tx_tune(uint32_t word)
 {
     if (!tune_pll(word))
         return false;
-    txcal_debuge_mode(); /* the PHY's transmit test mode; it may move the PLL, so tune again */
-    return tune_pll(word);
+    if (!tx_test_mode() || !tune_pll(word)) /* the test mode may move the PLL, so tune again */
+        return false;
+    tx_resonate();
+    if (drive.cap >= 0)
+        analog_write(I2C_TXCAP, 2, (uint8_t)drive.cap);
+    return true;
 }

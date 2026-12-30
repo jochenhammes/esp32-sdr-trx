@@ -38,9 +38,43 @@ static void probe_unkey(void)
     probe_keyed = false;
 }
 
+#define PROBE_DRIVE 0xD6 /* capacitor register << 16 (0x100 << 16: searched) | rf gain code, for the following tunes */
+#define PROBE_ANA 0xCE  /* block << 8 | register: read an analog register */
+#define PROBE_ANAW 0xD2 /* block << 16 | register << 8 | value: write one */
+#define PROBE_TONE 0xD3 /* tone gain << 16 | MHz: the resonance search's test tone there; 0 = off */
+#define PROBE_SAR 0xD4  /* value: the power detector */
+#define PROBE_RESONANCE 0xD5 /* value: what the last tune found: detector << 16 | tone gain << 8 | capacitor */
+
 static uint8_t probe_execute(uint8_t op, uint32_t arg, uint32_t *value)
 {
     switch (op) {
+    case PROBE_ANA:
+        *value = analog_read((uint8_t)(arg >> 8), (uint8_t)arg);
+        return CTL_OK;
+    case PROBE_ANAW:
+        analog_write((uint8_t)(arg >> 16), (uint8_t)(arg >> 8), (uint8_t)arg);
+        return CTL_OK;
+    case PROBE_TONE:
+        if (!arg) {
+            probe_unkey();
+            return CTL_OK;
+        }
+        if (!tx_tune(pll_word((arg & 0xFFFF) * 1000000u)))
+            return CTL_FAILED;
+        start_tx_tone_step(1, 128, (int)(arg >> 16), 0, 0, 0);
+        probe_keyed = true;
+        probe_key_at = cycles();
+        return CTL_OK;
+    case PROBE_SAR:
+        *value = (uint32_t)get_tone_sar_dout(1) & 0xFFFFu;
+        return CTL_OK;
+    case PROBE_RESONANCE:
+        *value = (uint32_t)resonance.detector << 16 | (uint32_t)resonance.tone_gain << 8 | resonance.cap;
+        return CTL_OK;
+    case PROBE_DRIVE:
+        drive.rf = (uint8_t)arg;
+        drive.cap = (arg >> 16) >= 0x100 ? -1 : (int16_t)(arg >> 16);
+        return CTL_OK;
     case PROBE_ADDR:
         probe_addr = arg;
         return CTL_OK;
