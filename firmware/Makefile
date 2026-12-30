@@ -87,6 +87,10 @@ ifeq ($(NARROWBAND),1)
 APP_SOURCES += dsp.c stream.c app_desc.c
 NB_OBJECTS := $(BUILD)/dsp_core1.o
 endif
+ifeq ($(TX),1)
+# transmit with amplitude; GPL-3.0-or-later (see NOTICE), so the transmitter image as a whole is too
+APP_SOURCES += iq_stream.c
+endif
 SDK_SOURCES := \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_clk.c \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_init.c \

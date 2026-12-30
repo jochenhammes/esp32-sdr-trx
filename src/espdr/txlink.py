@@ -10,7 +10,7 @@ import numpy as np
 
 from . import nb
 
-TX_OP_LO, TX_OP_RATE, TX_OP_DRIFT, TX_OP_LIMIT, TX_OP_BEGIN, TX_OP_END, TX_OP_TEMP = 40, 41, 42, 43, 44, 45, 46
+TX_OP_LO, TX_OP_RATE, TX_OP_DRIFT, TX_OP_LIMIT, TX_OP_BEGIN, TX_OP_END, TX_OP_TEMP, TX_OP_IQ_BEGIN = 40, 41, 42, 43, 44, 45, 46, 47
 TX_MIN_HZ, TX_MAX_HZ = 2_320_000_000, 2_450_000_000
 TX_LOW_MARGIN = 48
 TX_STATUS_MAGIC, TX_STATUS_BYTES = 0xB6, 8
@@ -119,6 +119,12 @@ class Session:
         c(TX_OP_DRIFT, int(drift_hz) & 0xFFFF)
         c(TX_OP_LIMIT, int(limit_s))
 
+    def configure_iq(self, lo_hz, limit_s=600):
+        """The parameters of an I/Q session (espdr.iqengine)."""
+        c = self.link.command
+        c(TX_OP_LO, int(round(lo_hz / 100.0)), allow=(nb.CTL_OK,))
+        c(TX_OP_LIMIT, int(limit_s))
+
     def chip_temperature(self):
         """The chip's temperature in degrees C from its sensor (between sessions only). Range 2 is the SDK's default, range 1 takes over when it saturates."""
         for rng in (2, 1):
@@ -129,9 +135,12 @@ class Session:
                 return c
         return c
 
-    def begin(self, expect_word=None):
+    def begin_iq(self, expect_word=None):
+        return self.begin(expect_word, TX_OP_IQ_BEGIN)
+
+    def begin(self, expect_word=None, op=TX_OP_BEGIN):
         try:
-            status, word = self.link.command(TX_OP_BEGIN, 0, allow=(nb.CTL_OK,))
+            status, word = self.link.command(op, 0, allow=(nb.CTL_OK,))
         except nb.CommandError as e:
             raise TxError({nb.CTL_BAD_ARGUMENT: "the chip refused the frequency or the settings",
                            nb.CTL_NOT_READY: "the receiver of the chip is not ready",

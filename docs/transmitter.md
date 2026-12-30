@@ -1,7 +1,7 @@
-# The transmitter: FM and SSB voice, RTTY and constant-envelope IQ signals from an ESP32-S3
+# The transmitter: FM and SSB voice, RTTY and IQ signals from an ESP32-S3
 
 `espdr-tx` sends narrowband FM or single-sideband voice, or RTTY text, from an ESP32-S3 board on the 13 cm band (2320 to 2450 MHz). It uses the chip's Wi-Fi test tone, which can be steered in frequency and amplitude (polar modulation), and that is enough for voice and for RTTY.
-The chip also has an I/Q playback engine (see the research notes) that this transmitter does not use. This page is the user guide. The command line reference
+For other signals there is an experimental second way through the chip's I/Q playback engine, which sends amplitude and phase: see [IQ with amplitude](#iq-with-amplitude---linear-experimental). This page is the user guide. The command line reference
 is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals.md](internals.md), and every measurement is in
 [the research notes](research/TX-RESEARCH.md).
 
@@ -15,7 +15,7 @@ is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals
   antenna is made for Wi-Fi. Do not connect an amplifier or an antenna of gain without measuring what comes out of it.
 * **The firmware only sends inside 2320 to 2450 MHz** and ends every transmission itself if the host stops sending for half a second
   (tested by killing the tool in the middle of a transmission: the carrier was gone 0.54 s later).
-* It is experimental and was tested on one board. Voice and RTTY only: no other data modes, no receive while transmitting.
+* It is experimental and was tested on one board. No receive while transmitting.
 
 ## What you need
 
@@ -58,6 +58,7 @@ voice sits 300 to 2700 Hz above it (LSB: below).
 | `-m lsb` | lower sideband | |
 | `-m rtty` | text as two-tone FSK (Baudot, 45.45 baud, 170 Hz shift by default): true FSK, the amplitude stays constant | RTTY; the tones are those of the RTTY mode of pluto-tx |
 | `-m iq` | a complex baseband signal with a constant envelope from a file or a pipe: only its frequency is sent | M17, other FSK modes, FM; see [IQ input](#iq-input--m-iq) |
+| `-m iq --linear` | any complex baseband signal a few kHz wide, amplitude included (experimental) | PSK31, FreeDV, RADE, SSB made elsewhere; see [IQ with amplitude](#iq-with-amplitude---linear-experimental) |
 
 Options: `--deviation HZ` (FM), `--no-preemph`, `--carrier FRACTION` (SSB: the carrier's share of the peak envelope; `0` suppresses it fully,
 `0.5` or more makes a signal that an AM receiver also copies), `--gain DB` and `--no-agc` for the audio level. The audio is band-limited, passes
@@ -89,10 +90,10 @@ rounded over 0.2 bit (`--edge`; `0` makes abrupt steps; the measurements below s
 
 ## IQ input (`-m iq`)
 
-The chip cannot play I/Q samples through this transmitter, but a signal with a **constant envelope** is fully described by its instantaneous frequency. `-m iq` reads
+A signal with a **constant envelope** is fully described by its instantaneous frequency, and the polar transmitter can send exactly that. `-m iq` reads
 complex baseband samples, takes the frequency out of them (`arg(x[n] · conj(x[n-1]))`, averaged to the 40 000 updates a second) and sends it as the frequency field of the
 records, with a constant gain code. The signal's envelope is ignored. That is exactly right for M17 (4FSK), other FSK modes and FM; it is **wrong for anything with
-amplitude modulation** (SSB, PSK, FT8-type modes): do not use it for those.
+amplitude modulation** (SSB, PSK, FreeDV): use `--linear` for those, below.
 
 ```sh
 espdr-tx -f 2350 -m iq -i m17.cf32 --iq-rate 80000 --power -12                      # a file of float32 I/Q pairs, centred on -f
@@ -116,6 +117,53 @@ python3 scripts/m17_iq_make.py --wav speech.wav --src <your call sign> --out m17
 * **Latency:** the carrier comes on only when the chip's ring holds 4000 records (100 ms); the first 100 ms of the signal wait in it. Ending a transmission takes as long as the
   ring needs to play out (about 125 ms).
 * There is **no call sign added**: an M17 signal carries its own in the link setup frame (`--src` of the script); put it in whatever else you send, as the rules of your licence say.
+
+## IQ with amplitude (`--linear`, experimental)
+
+`-m iq --linear` sends the input **as it is**, amplitude and phase: the host brings it to 100 000 samples a second and the chip plays it through its I/Q playback
+engine (how: [internals.md](internals.md#iq-sessions---linear)). Whatever another program can produce as a complex baseband a few kHz wide can be sent this way.
+
+```sh
+espdr-tx -f 2350 -m iq --linear -i signal.cf32 --iq-rate 96000 --power -6            # a file, centred on -f
+some-iq-source | espdr-tx -f 2350 -m iq --linear -i - --iq-rate 48000                # a pipe
+```
+
+* `--iq-rate` from 8000 samples a second. The signal can use about ±40 kHz around `-f`. Full scale of the input (magnitude 1) is `--power 0`; `-40` to `0` dB.
+  At `-6` dB the intermodulation is lower than at `0` (table below). Samples above full scale are limited in magnitude and counted.
+* `-f` must be 2320.05 to 2449.95 MHz; the firmware enforces it. `--iq-deviation`, `--drift`, `--deviation`, `--carrier` do not apply.
+* **Calibrate your board.** Without correction the mixer's image is only about **30 dB** below the signal, inside your own channel or next to it, on the other side of
+  the carrier. `--iq-correct GAIN PHASE` and `--dc-correct I Q` cancel image and carrier leak; the values belong to one board and need a second receiver to measure
+  (the research branch [`feature/iq-stream`](https://github.com/jochenhammes/esp32-sdr-trx/tree/feature/iq-stream) has `scripts/iqair.py cal` for a PlutoSDR). On the tested board: `--iq-correct -0.0235 -0.0603`.
+* **The carrier drifts** more than in the polar mode: 2 kHz in the first 16 s from a cold start. With a thermal model file (see below) the change *during* a
+  transmission is cancelled to within some tens of Hz from a cold start; after a short pause (2 to 15 s) it can reach **500 Hz**. The **starting frequency** is not
+  corrected: it follows the board's temperature, so `--ppm` is right at one temperature only (seen: -290 to +650 Hz with the chip between 35 and about 45 C). A receiver
+  needs automatic frequency control, or tuning by hand; narrow modes such as PSK31 do not decode without. The tool remembers in
+  `~/.config/espdr/iq-heat-<board>.json` how warm the last transmission left the chip.
+* There is **no call sign added**.
+
+Measured with a PlutoSDR a short distance away, one board, 2350 MHz, image and leak corrected:
+
+| | |
+|---|---|
+| Two tones 700 + 1700 Hz, `--power -6` | third-order intermodulation -57 to -59 dBc, fifth-order -64 to -72 dBc, image -68 dBc or better |
+| Two tones, `--power 0` | third-order -50 dBc, fifth-order -55 dBc, image -48 to -52 dBc |
+| Carrier leak | -29 to -78 dBc, different from one transmission to the next |
+| Other lines (single tone) | -51 dBc or weaker within ±800 kHz; nothing above -48 dBc from 2300 to 2500 MHz outside it (lines near 2426 MHz at that level are probably Bluetooth, not verified); second harmonic below -45 dBc, third not measured |
+| Power 5 to 45 kHz from the carrier, all together (in the recording, receiver noise included) | about -40 dB for constant-level signals (RTTY, PSK31), -31 dB for SSB speech (low average level) |
+| Data stream | no underrun, no late bank; between two banks of 409.6 us the signal has a hole of 350 ns |
+| Stop | Ctrl-C: signal gone within 0.1 s. Tool killed: samples stop at once, the carrier leak (-40 dB) stays for 0.4 s |
+
+Signals made by [pluto-tx](https://github.com/jochenhammes/pluto-tx), about 10 s each, sent with `--linear` and received with the PlutoSDR, decoded with pluto-tx's own
+receivers. "Followed" means that the recording was corrected afterwards for the drift measured against the sent file, which is what an ideal automatic frequency
+control would do:
+
+| Mode | The sent file itself | Received, tuned once | Received, drift followed |
+|---|---|---|---|
+| RTTY 45.45 | complete text | complete text | complete text |
+| PSK31 | complete text | garbled | complete text |
+| FreeDV 2020 | 53 of 55 frames in sync | 43 of 61 | 52 of 56 |
+| RADE V1 | 80 of 83 frames, 34.5 dB | 64 of 83, 16.6 dB | 76 of 83, 30.3 dB |
+| SSB speech | | waveform error -11 to -13 dB (not listened to) | |
 
 ## Thermal drift (`--thermal`)
 
@@ -196,7 +244,7 @@ muted microphone or the wrong input. A sound card's clock differs slightly from 
 
 ## Limits
 
-* One board, one host. Frequencies 2320 to 2450 MHz only. Voice and RTTY only.
+* One board, one host. Frequencies 2320 to 2450 MHz only.
 * Not calibrated, harmonics not measured, no output filter: do not use it near sensitive services, and keep it short and low.
 * The PLL steps are 458 Hz, so FM and SSB are quantised in frequency; error feedback pushes the error out of the voice band (SINAD about 19 to 31 dB
   in the voice band, which is why it sounds like a plain NBFM or SSB radio and not like a broadcast).

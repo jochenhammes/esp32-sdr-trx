@@ -35,6 +35,9 @@ unsigned radio_tx_set(unsigned op, uint32_t arg);
 unsigned radio_tx_begin(uint32_t *word);
 uint32_t radio_tx_temp(unsigned range); /* TX_OP_TEMP */
 uint32_t radio_tx_run(void);
+/* The same for an I/Q session (TX_OP_IQ_BEGIN): radio_tx_iq_run() keys once the host's samples are there and plays them. */
+unsigned radio_tx_iq_begin(uint32_t *word);
+uint32_t radio_tx_iq_run(void);
 #endif
 
 /* The dump engine's control word for the selected sample rate (not running),

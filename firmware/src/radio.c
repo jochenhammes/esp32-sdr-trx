@@ -487,6 +487,7 @@ int64_t esp_timer_get_time(void) { return (int64_t)(timer_ticks() / 16); }
 
 #ifdef ESPDR_TX
 /* ---- transmitter (experimental) ---------------------------------------------------------------- */
+#include "iq_stream.h"
 #include "transmit.h"
 
 extern void txcal_debuge_mode(void);
@@ -572,15 +573,17 @@ uint32_t radio_tx_temp(unsigned range)
     return (range << 24) | sum;
 }
 
-unsigned radio_tx_begin(uint32_t *word)
+/* Releases the receiver and tunes the transmitter to tx.lo_hz. `margin` is what the low byte of the PLL word must keep free at both
+ * ends for the offsets that the polar transmitter adds to it; `edge` is what the LO must keep away from the ends of the band. */
+static unsigned tx_prepare(uint32_t *word, unsigned margin, uint32_t edge)
 {
     struct esp32s3_lo_plan plan;
     tx.prepared = false;
-    if (tx.lo_hz < TX_MIN_HZ || tx.lo_hz > TX_MAX_HZ || !esp32s3_plan_lo(tx.lo_hz, ESP32S3_LO_NORMAL, &plan))
+    if (tx.lo_hz < TX_MIN_HZ + edge || tx.lo_hz > TX_MAX_HZ - edge || !esp32s3_plan_lo(tx.lo_hz, ESP32S3_LO_NORMAL, &plan))
         return CTL_BAD_ARGUMENT;
     *word = plan.sdm_word;
     unsigned low = plan.sdm_word & 0xFF;
-    if (low < TX_LOW_MARGIN || low > 255 - TX_LOW_MARGIN)
+    if (low < margin || low > 255 - margin)
         return CTL_BAD_ARGUMENT; /* the host moves the LO by up to 22 kHz so that the offsets never carry into the next byte */
     if (receiver.status != ESP_RADIO_OK)
         return CTL_NOT_READY;
@@ -597,6 +600,31 @@ unsigned radio_tx_begin(uint32_t *word)
     tx.word = plan.sdm_word;
     tx.prepared = true;
     return CTL_OK;
+}
+
+unsigned radio_tx_begin(uint32_t *word) { return tx_prepare(word, TX_LOW_MARGIN, 0); }
+
+unsigned radio_tx_iq_begin(uint32_t *word) { return tx_prepare(word, 0, TX_IQ_EDGE_HZ); }
+
+/* Ends a session: the transmit chain off and the receiver as it was. Returns false if the receiver could not be set up again. */
+static bool tx_finish(void)
+{
+    txcal_work_mode();
+    receiver.status = reconfigure(true);
+    tx.prepared = false;
+    return receiver.status == ESP_RADIO_OK;
+}
+
+uint32_t radio_tx_iq_run(void)
+{
+    uint32_t summary = (uint32_t)TX_END_WATCHDOG << 24;
+    if (iq_stream_prefill()) {
+        start_tx_tone_step(1, 0, TX_IQ_GAIN, 0, 0, 0);
+        TX_FRONTEND_I_REG &= ~(1u << 18); /* switch off the PHY's tone generator: only the engine's samples are sent */
+        summary = iq_stream_play(tx.limit_s);
+        start_tx_tone_step(0, 0, 0, 0, 0, 0);
+    }
+    return tx_finish() ? summary : (uint32_t)TX_END_FAILED << 24 | (summary & 0xFFFFFF);
 }
 
 /* Takes what the host has sent into the ring (at most one USB packet per call). */
@@ -730,10 +758,7 @@ uint32_t radio_tx_run(void)
         analog_write(I2C_SDM, 5, (uint8_t)base);
         start_tx_tone_step(0, 0, 0, 0, 0, 0);
     }
-    txcal_work_mode();
-    receiver.status = reconfigure(true);
-    tx.prepared = false;
-    if (receiver.status != ESP_RADIO_OK)
+    if (!tx_finish())
         reason = TX_END_FAILED;
     (void)overruns;
     return (uint32_t)reason << 24 | sat8(underruns) << 16 | (late > 0xFFFF ? 0xFFFF : late);

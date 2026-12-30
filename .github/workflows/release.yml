@@ -57,6 +57,8 @@ jobs:
           # everything that goes on the release page, with checksums of exactly those files
           mkdir release
           cp dist/* out/esp32-sdr-trx-rx.bin out/esp32-sdr-trx-tx.bin scripts/install-linux.sh udev/70-espdr.rules release/
+          # the bare images carry licences that must travel with them (NOTICE says which)
+          cp NOTICE LICENSE LICENSES/*.txt release/
           (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: softprops/action-gh-release@v2
         with:

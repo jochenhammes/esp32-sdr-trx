@@ -19,7 +19,7 @@ BRIDGES = {(0x1A86, 0x55D3), (0x1A86, 0x7523), (0x1A86, 0x55D4), (0x10C4, 0xEA60
            (0x0403, 0x6014)}
 NATIVE = (0x303A, 0x1001)
 
-CTL_BUILD_NARROWBAND, CTL_BUILD_TX = 1, 2   # CTL_INFO argument 3 (firmware/protocol/control.h)
+CTL_BUILD_NARROWBAND, CTL_BUILD_TX, CTL_BUILD_TX_IQ = 1, 2, 4   # CTL_INFO argument 3 (firmware/protocol/control.h)
 RX, TX = "rx", "tx"
 
 
@@ -215,16 +215,20 @@ def reset(bridge=None):
     return True
 
 
-def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, log=print):
+def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, log=print, need=0):
     """Makes sure that the firmware of `kind` (RX or TX) runs on the board and returns the native port's name.
 
-    load: "auto" loads when another firmware (or none) answers, "never" only checks, "always" loads in any case."""
+    load: "auto" loads when another firmware (or none) answers, "never" only checks, "always" loads in any case.
+    need: build flags (CTL_BUILD_*) that the firmware must have besides; one without them is replaced."""
     found = find_native(port)
     state = None
     if found and load != "always":
-        state = kind_of(probe(found))
-        if state == kind:
+        flags = probe(found)
+        state = kind_of(flags)
+        if state == kind and flags & need == need:
             return found
+        if state == kind and load == "never":
+            raise BoardError("the running firmware is too old for this; run without --no-load to replace it")
     if load == "never":
         what = "no native USB port (303a:1001) found" if not found else (
             f"the {'transmitter' if state == TX else 'receiver'} firmware is running, not the {'transmitter' if kind == TX else 'receiver'}"
@@ -236,4 +240,6 @@ def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, 
     flags = probe(new, timeout=3.0)
     if kind_of(flags) != kind:
         raise BoardError(f"the {kind} firmware was loaded, but {new} does not answer as one. Unplug and replug the board and try again.")
+    if flags & need != need:
+        raise BoardError("the firmware image is too old for this: build or install a newer one")
     return new

@@ -10,17 +10,17 @@ document. This project uses both, on a plain dev board with a USB cable and no F
 
 * **Receive** (`espdr-rx`): 1.84 to 2.79 GHz, 250 or 333 ksps of 8-bit I/Q. The chip decimates its 16 Msps ADC stream itself; a bridge makes it an
   `rtl_tcp` server, so **SDR++**, GNU Radio and anything else that speaks `rtl_tcp` can use it.
-* **Transmit** (`espdr-tx`): narrowband **FM** and **SSB (USB/LSB)** voice and **RTTY** in the 13 cm amateur band (2320 to 2450 MHz), from a WAV file, a pipe,
+* **Transmit** (`espdr-tx`): narrowband **FM** and **SSB (USB/LSB)** voice, **RTTY** and, experimentally, **any I/Q signal a few kHz wide** in the 13 cm amateur band (2320 to 2450 MHz), from a WAV file, a pipe,
   a sound card or a text, with a cancellation of the carrier's thermal drift once the board has a model file (`--thermal`, using the chip's temperature sensor). It is an *experiment* that works: the chip's carrier is steered in frequency and amplitude by software (polar modulation),
-  which needs no sample buffers and can run for as long as you like. The chip also has a raw I/Q playback engine (samples from SRAM at up to 80 Msps, found by
-  h0m3us3r and reproduced here, see [the research notes](docs/research/TX-RESEARCH.md#stage-6-raw-iq-transmit-confirmed-by-h0m3us3r-reported-not-yet-reproduced-here)); this transmitter does not use it yet. Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
+  which needs no sample buffers and can run for as long as you like. `-m iq --linear` uses the chip's I/Q playback engine instead (samples from SRAM, found by
+  h0m3us3r; streaming method after [NoModem](https://github.com/jonathanmuller/NoModem)) and sends amplitude too: [how it performs](docs/transmitter.md#iq-with-amplitude---linear-experimental). Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
 
 | | Receiver | Transmitter |
 |---|---|---|
 | Command | `espdr-rx` | `espdr-tx` |
 | Range | 1.84 to 2.79 GHz | 2.32 to 2.45 GHz |
 | Bandwidth | 250 ksps (±100 kHz) or 333 ksps (±133 kHz) | voice, 300 to 3000 Hz; RTTY 170 Hz shift |
-| Modes | rtl_tcp server | FM (±2.5 kHz), USB, LSB, RTTY, IQ input with a constant envelope (M17, FSK) |
+| Modes | rtl_tcp server | FM (±2.5 kHz), USB, LSB, RTTY, IQ input with a constant envelope (M17, FSK); any IQ with `--linear` (PSK31, FreeDV, RADE) |
 | Sources | the Wi-Fi front end | WAV file, `-` (pipe), sound card; RTTY: text or text file |
 | Status | stable, one board tested | experimental, one board tested |
 
@@ -93,7 +93,7 @@ To get a model for your board, run `scripts/drift/ab_series.py`, `ab_analyse.py`
 | [espdr-rx](docs/espdr-rx.md), [espdr-tx](docs/espdr-tx.md) | command line reference (also `-h`) |
 | [How it works](docs/internals.md) | the time budget, the decimator, the USB stream, the transmit protocol and polar modulation |
 | [Research notes](docs/research/TX-RESEARCH.md) | how the transmitter was found out, with every measurement |
-| [Research branch `research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) | the raw I/Q transmit experiments (SRAM playback engine), with all test results and the research firmware; not part of the releases |
+| [Research branch `research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx) | the raw I/Q transmit experiments (SRAM playback engine), with all test results and the research firmware; not part of the releases (the I/Q sessions of `--linear` came out of [`feature/iq-stream`](https://github.com/jochenhammes/esp32-sdr-trx/tree/feature/iq-stream)) |
 | [Releasing](docs/releasing.md) | for maintainers |
 
 ## Research branch: raw I/Q transmit
@@ -102,7 +102,7 @@ The branch [`research/iq-tx`](https://github.com/jochenhammes/esp32-sdr-trx/tree
 **All test results are kept there**, not in this branch: the reproduction of the engine on two receivers, the transmit filter and image correction, level, intermodulation, the seam
 between buffers, phase noise, the streaming experiments that failed, and the resulting design. Start with
 [`docs/research/README.md`](https://github.com/jochenhammes/esp32-sdr-trx/tree/research/iq-tx/docs/research/README.md) on that branch. It also contains a research-only firmware (`make -C firmware TX=1 IQTEST=1`) and a measurement script;
-neither is part of the releases, and the transmitter in this branch does not use the engine.
+neither is part of the releases. (The transmitter's `--linear` uses the engine; it came out of later work.)
 
 ## LoRa at 13 cm (research, not in the releases)
 
@@ -132,4 +132,8 @@ The [research branch](https://github.com/jochenhammes/esp32-sdr-trx/tree/researc
 Built on [eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r, who found how to read the ESP32-S3's undocumented radio dump path and wrote the
 firmware around it; see [NOTICE](NOTICE). This project's additions (the on-chip decimator, USB stream, flash boot, the `rtl_tcp` bridge, the
 transmitter, the tools and the documentation) were developed by Jochen Hammes with Claude (Anthropic) as the coding assistant. Every number in the
-documentation was measured. Zero-Clause BSD licence ([LICENSE](LICENSE)). Not affiliated with or endorsed by Espressif.
+documentation was measured. Not affiliated with or endorsed by Espressif.
+
+**Licences:** the source is Zero-Clause BSD ([LICENSE](LICENSE)) except `firmware/src/iq_stream.c`, which follows the stream mode of
+[NoModem](https://github.com/jonathanmuller/NoModem) by Jonathan Muller and is GPL-3.0-or-later. The **transmitter image is therefore GPL-3.0-or-later** as a whole,
+and both images contain Espressif code under Apache-2.0. Details and where the source of a release is: [NOTICE](NOTICE).

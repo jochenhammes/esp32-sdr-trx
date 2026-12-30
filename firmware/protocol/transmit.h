@@ -13,7 +13,16 @@
  *   bits 16..23  gain code of the transmitter (64 strongest .. 127 weakest; the chip clamps to that range)
  *   bits 24..31  flags, bit 0: end of the transmission (this record is the last one)
  *
- * Status frame (every 5 ms while the session runs):
+ * I/Q session (amplitude and phase; any signal a few kHz wide): TX_OP_LO / TX_OP_LIMIT, then TX_OP_IQ_BEGIN instead of TX_OP_BEGIN.
+ * The records are I/Q samples at TX_IQ_RATE, the status frames, the end response and the summary are the same ("late updates" counts
+ * banks of 409.6 us that started late). The transmitter is keyed when the ring holds TX_IQ_PREFILL records. The LO may be any PLL word
+ * (nothing is added to it) but must keep TX_IQ_EDGE_HZ away from the band edges.
+ *
+ * I/Q record (little endian, one 32-bit word):
+ *   bits  0..15  I, signed, in DAC units * 64 (the DAC takes +-511 and is linear up to about +-200)
+ *   bits 16..31  Q, the same; hosts keep bit 16 clear, so that no sample looks like TX_IQ_END_RECORD
+ *
+ * Status frame (every 5 ms while the session runs; about every 6.5 ms in an I/Q session):
  *   byte 0 TX_STATUS_MAGIC, 1 sequence, 2..3 ring fill in records, 4 underruns (saturating), 5 late updates (saturating),
  *   6 flags (bit 0: carrier on), 7 check byte = (0x100 - sum of bytes 0..6) & 0xFF.
  */
@@ -27,6 +36,15 @@
 #define TX_OP_END 45   /* op of the final response frame; never sent as a request */
 #define TX_OP_TEMP 46  /* the chip's temperature: arg = range 0..4 of its sensor (2 is the SDK default); value = range << 24 | sum of 16 raw readings.
                           Degrees C = 0.4386 * (sum / 16) - 27.88 * offset - 20.52 with the offsets -2, -1, 0, 1, 2 of the ranges. Between sessions only. */
+
+#define TX_OP_IQ_BEGIN 47 /* prepare an I/Q session; the value of the response is the programmed PLL word. CTL_INFO reports CTL_BUILD_TX_IQ. */
+
+#define TX_IQ_RATE 100000u      /* I/Q records per second */
+#define TX_IQ_RING_RECORDS 8192u /* 82 ms */
+#define TX_IQ_PREFILL 4096u
+#define TX_IQ_END_RECORD 0x017F0000u /* the same word that ends a polar session */
+#define TX_IQ_EDGE_HZ 50000u    /* half of TX_IQ_RATE: how far the samples can reach from the LO */
+#define TX_IQ_GAIN 70           /* gain code of the transmitter in an I/Q session; the level is set by the samples */
 
 #define TX_MIN_HZ 2320000000u
 #define TX_MAX_HZ 2450000000u

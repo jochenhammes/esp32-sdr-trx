@@ -176,8 +176,9 @@ conjugate it. Verified by moving a carrier 20 kHz up and seeing the raw tone mov
 
 ## The transmitter
 
-*(This transmitter does not use the chip's I/Q playback engine, which was found after this part had been written (see Stage 6 in
-[research/TX-RESEARCH.md](research/TX-RESEARCH.md)). Everything below was found out and measured step by step; the evidence is in the same file.)*
+Two ways to make a signal: **polar** (below: voice, RTTY, constant-envelope IQ; no sample buffers) and **I/Q sessions** through the chip's playback engine
+([further down](#iq-sessions---linear)). Everything about the polar way was found out and measured step by step; the evidence is in
+[research/TX-RESEARCH.md](research/TX-RESEARCH.md).
 
 **What the chip offers.** The PHY library's test-tone mode switches on the transmit chain with an unmodulated carrier at the LO. Two things can be steered
 while it runs, and both are fast enough for voice:
@@ -189,7 +190,7 @@ while it runs, and both are fast enough for voice:
   flat plateau 20 dB higher and are not used.
 
 The control registers that look like an I/Q input (`0x60006040/44`) are not one: they inject a constant, only the very first write of a test tone produces a carrier and the fields behave
-like switches. The real I/Q input is the playback engine mentioned above. The research notes document the dead ends.
+like switches. The real I/Q input is the playback engine, used by the I/Q sessions below. The research notes document the dead ends.
 
 **Polar modulation.** For FM only the frequency moves. For SSB the host computes the *analytic signal* of the audio (the audio plus `j` times its
 Hilbert transform: positive frequencies only, which is the upper sideband), adds a carrier, and sends its magnitude (the gain code) and the derivative of its phase
@@ -228,3 +229,19 @@ the longest session (default 10 minutes), or when no byte arrives for 500 ms (th
 receiver image (`firmware/build-rx`) can be shown to contain no transmit code (CI checks that), and the tools switch images in a few seconds.
 
 **A hardware detail worth knowing.** The capture banks accept 32-bit accesses only: a byte store fills all four byte lanes. The transmit ring is therefore written and read as words.
+
+### I/Q sessions (`--linear`)
+
+`firmware/src/iq_stream.c` (GPL-3.0-or-later, see [NOTICE](../NOTICE)). The chip's DAC engine plays one bank of 16384 words, 409.6 us at 40 Msps, from SRAM. The CPU
+may write any bank the engine does not own, and the engine can be started on the next bank at an exact CPU cycle. So the three capture banks form a ring: the engine
+plays one while the CPU refills the one it has just left. Between two banks there is a hole of 14 samples. Writing the bank that is being played corrupts words
+(15449 in the test; none for the others), and bank 3 must never be given to the engine (the chip hangs).
+
+The host sends 100 000 samples a second (int16 I and Q in DAC units times 64) with the record protocol of the polar transmitter: `TX_OP_IQ_BEGIN` instead of
+`TX_BEGIN`, the same status frames, end response and watchdog, the end record is the word `0x017F0000`. They wait in a ring of 8192 samples in capture bank 3 below the
+ROM's working memory; the chip interpolates linearly, a new value every 8 words (5 MHz). The host (`espdr.iqengine`) resamples, limits, scales (full scale 200 of the
+DAC's 511 units, where it is still linear), adds the fine frequency offset (the LO is the nearest PLL word), corrects image and carrier leak and cancels the thermal
+drift. The transmitter is keyed with the PHY's test-tone mode as for the polar way, and then the tone generator is switched off (bit 18 of `0x60006040`), so that
+only the engine's samples radiate.
+
+The code sits in core 1's instruction bank (1.3 KB), because core 0's is nearly full. The receiver image contains none of it.

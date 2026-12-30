@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "esp32-sdr-trx"
 version = "0.0.0.dev0"
 description = "A software-defined transceiver from one ESP32-S3 board: an rtl_tcp receiver for SDR++ and an FM/SSB voice and RTTY transmitter for 13 cm"
 readme = "README.md"
-license = { text = "0BSD" }
+license = "0BSD AND GPL-3.0-or-later AND Apache-2.0"   # the package carries the firmware images; see NOTICE
+license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.21", "pyserial>=3.5", "esptool>=5.0"]
 

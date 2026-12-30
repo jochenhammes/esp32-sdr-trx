@@ -1,5 +1,5 @@
 **esp32-sdr-trx** turns one ESP32-S3 dev board into a software-defined transceiver for 13 cm: an `rtl_tcp` receiver for SDR++ (1.84 to 2.79 GHz, 250 or 333 ksps, no FPGA) and an
-experimental FM/SSB voice transmitter (2320 to 2450 MHz). Built on [eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r.
+experimental FM/SSB voice, RTTY and I/Q transmitter (2320 to 2450 MHz). Built on [eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r.
 
 ## Install (Linux, Python 3.10+)
 
@@ -16,12 +16,20 @@ The wheel contains the firmware images and the tools load the right one into the
 udev rule: [docs/install.md](https://github.com/jochenhammes/esp32-sdr-trx/blob/main/docs/install.md). `esp32-sdr-trx-rx.bin` and `esp32-sdr-trx-tx.bin` are the bare images,
 `SHA256SUMS` lists everything.
 
+## Licences
+
+The host tools and most of the source are 0BSD. The **transmitter image is GPL-3.0-or-later** (it contains `iq_stream.c`), and both images contain Espressif
+code under Apache-2.0: see `NOTICE` and the licence texts below. The complete source of the images is this release's tag (the *Source code* archives below); it
+builds with ESP-IDF v5.5.5, `make -C firmware images`.
+
 ## Tested
 
 One board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment. Receiver: 20 to 120 s runs without lost samples at
 250 and 333 ksps, SDR++ over the bridge. Transmitter: FM and SSB voice from a WAV file, a pipe and a sound card (20 to 30 s without an underrun), five frequencies over the band,
 the carrier stops 0.54 s after the host disappears, crystal correction with `--ppm`. Measured with the carrier suppressed: unwanted sideband 61 to 63 dB and third-order
 intermodulation 33 dB below the wanted tones. All numbers: `docs/research/TX-RESEARCH.md`.
+I/Q (`--linear`, new and experimental): RTTY, PSK31, FreeDV and RADE signals made by pluto-tx received with a PlutoSDR; the carrier can sit some hundred Hz off, so
+narrow modes need a receiver that follows it. Numbers: `docs/transmitter.md`.
 
 ## Read before you transmit
 
