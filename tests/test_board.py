@@ -94,3 +94,45 @@ def test_ensure_never_loads_an_image_into_a_c3(monkeypatch, load):
         board.ensure(board.RX, load=load)
     with pytest.raises(board.BoardError, match="linear"):
         board.ensure(board.TX, load=load, need=board.CTL_BUILD_TX_IQ)
+
+
+def _s3_and_c3(monkeypatch, s3_back_after=2):
+    """An S3 (running the receiver) and a C3 on their native ports; loading the S3 takes its port away for a moment."""
+    state = {"loaded": False, "polls": 0}
+
+    def native_ports():
+        if state["loaded"]:
+            state["polls"] += 1
+            if state["polls"] <= s3_back_after:
+                return ["/dev/ttyC3"]
+        return ["/dev/ttyC3", "/dev/ttyS3"]
+
+    def probe(port, timeout=1.5):
+        if port == "/dev/ttyC3":
+            return board.CTL_BUILD_C3 | board.CTL_BUILD_TX | board.CTL_BUILD_NARROWBAND
+        return board.CTL_BUILD_TX if state["loaded"] else board.CTL_BUILD_NARROWBAND
+
+    monkeypatch.setattr(board, "native_ports", native_ports)
+    monkeypatch.setattr(board, "probe", probe)
+    monkeypatch.setattr(board, "find_bridge", lambda hint=None: "/dev/ttyBRIDGE")
+    monkeypatch.setattr(board, "image_path", lambda kind, override=None: "tx.bin")
+    monkeypatch.setattr(board, "_esptool", lambda args, what: state.update(loaded=True))
+    monkeypatch.setattr(board.time, "sleep", lambda s: None)
+
+
+def test_loading_an_s3_next_to_a_c3_returns_the_s3(monkeypatch):
+    _s3_and_c3(monkeypatch)
+    assert board.ensure(board.TX, port="/dev/ttyS3", log=lambda m: None) == "/dev/ttyS3"
+
+
+def test_a_c3_that_shows_up_in_place_of_the_loaded_board_is_refused(monkeypatch):
+    ports = {"now": ["/dev/ttyS3"]}
+    monkeypatch.setattr(board, "native_ports", lambda: ports["now"])
+    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5: board.CTL_BUILD_C3 | board.CTL_BUILD_TX if port == "/dev/ttyC3" else board.CTL_BUILD_NARROWBAND)
+
+    def load(kind, **k):
+        return "/dev/ttyC3"
+
+    monkeypatch.setattr(board, "load_ram", load)
+    with pytest.raises(board.BoardError, match="ESP32-C3"):
+        board.ensure(board.TX, port="/dev/ttyS3", log=lambda m: None)
