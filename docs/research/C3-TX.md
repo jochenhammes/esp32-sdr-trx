@@ -23,8 +23,25 @@ Much larger than on the first S3 board, about as large as on the second. A 60 s 
 |---|---|---|---|---|---|---|---|
 | change | -291 Hz | -1469 Hz | -2912 Hz | -3633 Hz | -2914 Hz | -1120 Hz | +343 Hz |
 
-That is too much for RTTY with a receiver without AFC, and it detunes SSB. A thermal model as for the S3 would need the C3's temperature
-sensor in the firmware. The absolute offset of this board against the HackRF was +80 kHz (34 ppm, both crystals together).
+That is too much for RTTY with a receiver without AFC, and it detunes SSB. The absolute offset of this board against the HackRF was +80 kHz (34 ppm, both crystals together).
+
+### How well can it be predicted?
+
+Three times the same 60 s SSB transmission (`scripts/drift/ab_series.py --rx hackrf`), about 4.4 minutes apart, start temperature 47.1, 47.5 and 47.5 C.
+The HackRF was checked against LTE base stations (GPS disciplined) before and after: +0.47 and +0.46 ppm, so it moved by about 25 Hz.
+
+| frequency against the dial (`--ppm 35`), Hz, after | 0 s | 2 s | 5 s | 10 s | 20 s | 30 s | 40 s | 57 s |
+|---|---|---|---|---|---|---|---|---|
+| run 1 | +2255 | +1490 | +176 | -1272 | -2156 | -1661 | -950 | +1152 |
+| run 2 | +1974 | +1142 | -20 | -1308 | -2024 | -1460 | -538 | +1036 |
+| run 3 | +1431 | +558 | -549 | -1545 | -1948 | -1358 | -430 | +1181 |
+
+Uncorrected the carrier covers 3.4 to 4.4 kHz. Predicting each run by the mean of the other two, which is about the best a model of start
+temperature and time can do, leaves 0.3 to 1.15 kHz over 58 s (0.3 to 0.65 kHz from 10 s on). The differences are largest in the first seconds, also
+between the two runs with the same start temperature (540 to 600 Hz), so the start temperature does not describe the board's state completely.
+
+**No model has been made.** The firmware answers the temperature request (`TX_OP_TEMP`, 47.1 C idle, readings within 0.1 C) and `espdr-tx` takes a
+model from `~/.config/espdr/thermal-c3-<MAC>.json` or `--thermal-model`, but without such a file nothing is corrected.
 
 ## Steering the carrier
 
