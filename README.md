@@ -116,7 +116,7 @@ Experiments showed that this board can send LoRa in the amateur band; nothing of
 
 ## Honest limits
 
-* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction. `-m iq --linear` has an [open fault](docs/research/C3-TX.md#open-fault-the-amplifier-overdriven): twice the signal was badly distorted.
+* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction. **After a cold start its transmitter is overdriven** ([open fault](docs/research/C3-TX.md#open-fault-overdriven-after-a-cold-start)): `--linear` is then badly distorted.
 * Tested on **one** board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment.
   Windows and macOS are untested. Reports from other boards are welcome (issue template *Board / hardware report*).
 * The transmitter's power is **not calibrated** (an estimate: some microwatts at the antenna of a dev board), its harmonics and spurious

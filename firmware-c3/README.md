@@ -1,6 +1,7 @@
 # ESP32-C3 transmitter (experimental)
 
-FM, SSB, RTTY and I/Q (also with amplitude, `-m iq --linear`) on an ESP32-C3 board with the ordinary `espdr-tx`. No receiver. Transmitting takes an amateur radio licence; see
+FM, SSB, RTTY and I/Q (also with amplitude, `-m iq --linear`) on an ESP32-C3 board with the ordinary `espdr-tx`. No receiver. **Open fault: after a cold start the transmitter is overdriven**
+([what to do](../docs/research/C3-TX.md#open-fault-overdriven-after-a-cold-start)). Transmitting takes an amateur radio licence; see
 [the transmitter guide](../docs/transmitter.md) first, and [docs/research/C3-TX.md](../docs/research/C3-TX.md) for what was measured
 (in particular the frequency drift, and the model file that corrects part of it).
 
