@@ -763,6 +763,8 @@ uint32_t radio_tx_run(void)
 extern void phy_txtone_start(int mhz, int offset, int power);
 extern int txtone_linear_pwr(void);
 extern unsigned iq_ring_op(unsigned op, uint32_t arg, uint32_t *value); /* iq_ring.c */
+extern uint32_t iq_stream_run(void);
+static bool iq_stream_wanted;
 
 static struct {
     bool begun, keyed;
@@ -1175,6 +1177,17 @@ __attribute__((noinline)) static uint32_t iq_lora(uint32_t report)
     return (late > 0xFFFFu ? 0xFFFFu : late) << 16 | (report ? first_late : (copy_cycles > 0xFFFFu ? 0xFFFFu : copy_cycles));
 }
 
+/* Runs the stream that IQ_OP_STREAMTX asked for, if any. */
+bool radio_iq_stream(uint32_t *summary)
+{
+    if (!iq_stream_wanted)
+        return false;
+    iq_stream_wanted = false;
+    *summary = iq_stream_run();
+    iq.last_op = cpu_cycles();
+    return true;
+}
+
 unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value)
 {
     iq.last_op = cpu_cycles();
@@ -1184,6 +1197,12 @@ unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value)
         if (arg > 2)
             return CTL_BAD_ARGUMENT;
         iq.bank = arg;
+        return CTL_OK;
+    }
+    if (op == IQ_OP_STREAMTX) {
+        if (!iq.keyed)
+            return CTL_NOT_READY;
+        iq_stream_wanted = true; /* main.c runs it after the response */
         return CTL_OK;
     }
     if (op >= IQ_OP_RSET && op <= IQ_OP_CWBITS) {
@@ -1197,7 +1216,10 @@ unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value)
     case IQ_OP_BEGIN: {
         iq_end();
         iq_skip_cal = arg & 1;
+        const int32_t steps = tx.max_steps;
+        tx.max_steps = -4; /* no offsets are added to the PLL word here, so any low byte of it will do */
         unsigned st = radio_tx_begin(value);
+        tx.max_steps = steps;
         iq.begun = st == CTL_OK;
         return st;
     }

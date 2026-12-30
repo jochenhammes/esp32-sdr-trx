@@ -60,6 +60,16 @@
 #define IQ_OP_CHECK 97   /* arg: bits 1:0 playing bank, 5:4 written bank, 31:8 seed; value: wrong words after the CPU wrote while the engine played */
 #define IQ_OP_CWBITS 98  /* arg: the next 32 keying units of the identification, bit 0 first */
 
+#define IQ_OP_STREAMTX 99 /* needs KEY: stream I/Q from the host through the three banks. After the response the host sends records (I in bits 15:0, Q in 31:16, both
+                             int16 in DAC units * 64, IQ_HOST_RATE per second) and reads the status frames of the transmitter (protocol/transmit.h); the record
+                             IQ_END_RECORD ends it (hosts keep bit 16 of data records clear), then the summary comes as the response to TX_OP_END. */
+#define IQ_HOST_RATE 100000u
+#define IQ_END_RECORD 0x017F0000u
+#define IQ_RING_BASE 0x3FCE0000u /* capture bank 3, below the ROM's data at 0x3FCED710; the engine is never given this bank */
+#define IQ_RING_RECORDS 8192u
+#define IQ_PREFILL 4096u
+#define IQ_HOLD 8u               /* the chip computes a new I/Q value every IQ_HOLD words (5 MHz) */
+
 #define IQ_RSET_SEAM 0     /* CPU cycles from the end of one bank to the start of the next (default 84) */
 #define IQ_RSET_GAP_Q8 1   /* the same hole as the tone generator counts it, in samples, Q8 (default 14 << 8) */
 #define IQ_RSET_AMP 2      /* tone amplitude 0..500 of 511 */

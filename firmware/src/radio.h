@@ -1,6 +1,7 @@
 /* Receiver: PHY calibration, LO tuning, the ADC IQ path and its settings. */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Settings at boot. */
@@ -35,6 +36,10 @@ unsigned radio_tx_set(unsigned op, uint32_t arg);
 unsigned radio_tx_begin(uint32_t *word);
 uint32_t radio_tx_temp(unsigned range); /* TX_OP_TEMP */
 uint32_t radio_tx_run(void);
+#ifdef ESPDR_IQTEST
+/* research: runs the I/Q stream that IQ_OP_STREAMTX asked for; false if none was asked for */
+bool radio_iq_stream(uint32_t *summary);
+#endif
 #ifdef ESPDR_IQTEST
 /* Research ops of protocol/iqtest.h (op 50 .. 61). *value is the response value. */
 unsigned radio_iq_op(unsigned op, uint32_t arg, uint32_t *value);

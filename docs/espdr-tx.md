@@ -12,7 +12,8 @@ usage: espdr-tx [-h] [-V] [-f MHZ] [-m {fm,usb,lsb,rtty,iq,lora}] [-i SOURCE] [-
                 [--mark-hz HZ] [--shift-hz HZ] [--baud-rate BAUD] [--reverse] [--edge BITS]
                 [--repeat-count N] [--repeat-interval SECONDS] [--sf SF] [--lora-bw HZ]
                 [--lora-cr N] [--lora-preamble SYMBOLS] [--lora-sync BYTE] [--iq-rate HZ]
-                [--iq-format {cf32,cs16,cs8}] [--iq-deviation HZ] [--duration SECONDS]
+                [--iq-format {cf32,cs16,cs8}] [--iq-deviation HZ] [--linear]
+                [--iq-correct GAIN PHASE] [--dc-correct I Q] [--duration SECONDS]
                 [--update-rate HZ] [--thermal {auto,off,sensor,nominal}] [--thermal-model FILE]
                 [--drift HZ] [--dry-run] [--accept-licence] [-q] [-v] [--port DEVICE]
                 [--bridge-port DEVICE] [--no-load] [--reload] [--native] [--image FILE]
@@ -104,6 +105,11 @@ IQ input (-m iq):
   --iq-deviation HZ     the largest frequency excursion of the signal, 0 .. 15000: the transmitter
                         keeps this much of its +-19 kHz range free when it moves the LO (default
                         4000, enough for M17)
+  --linear              research: send the IQ input with its amplitude through the chip's I/Q
+                        engine (any mode, also SSB or PSK31; needs the research firmware, --image)
+  --iq-correct GAIN PHASE
+                        --linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I
+  --dc-correct I Q      --linear: carrier leak correction of this board in DAC units
 
 session:
   --duration SECONDS    stop after this many seconds (default: until the source ends)

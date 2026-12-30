@@ -270,7 +270,7 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
 #endif
 #ifdef ESPDR_IQTEST
     case IQ_OP_BEGIN ... IQ_OP_LPAR:
-    case IQ_OP_BANK ... IQ_OP_CWBITS:
+    case IQ_OP_BANK ... IQ_OP_STREAMTX:
         return radio_iq_op(op, arg, value);
 #endif
     case ESP_STOP: /* the run, if any, has already ended */
@@ -347,6 +347,15 @@ void app_main(void)
             uint32_t summary = radio_tx_run();
             reply(TX_OP_END, CTL_OK, sequence, summary);
             received = 0;
+        }
+#endif
+#ifdef ESPDR_IQTEST
+        {
+            uint32_t summary;
+            if (radio_iq_stream(&summary)) {
+                reply(TX_OP_END, CTL_OK, sequence, summary);
+                received = 0;
+            }
         }
 #endif
         last_command = cpu_cycles();

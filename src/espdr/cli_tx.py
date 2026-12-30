@@ -113,6 +113,12 @@ def build_parser():
     iqg.add_argument("--iq-deviation", type=float, default=4000.0, metavar="HZ",
                      help="the largest frequency excursion of the signal, 0 .. 15000: the transmitter keeps this much of its +-19 kHz range free "
                           "when it moves the LO (default 4000, enough for M17)")
+    iqg.add_argument("--linear", action="store_true", help="research: send the IQ input with its amplitude through the chip's I/Q engine "
+                     "(any mode, also SSB or PSK31; needs the research firmware, --image)")
+    iqg.add_argument("--iq-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("GAIN", "PHASE"),
+                     help="--linear: image correction of this board, Q' = (1+GAIN) Q + PHASE I")
+    iqg.add_argument("--dc-correct", type=float, nargs=2, default=(0.0, 0.0), metavar=("I", "Q"),
+                     help="--linear: carrier leak correction of this board in DAC units")
     run = p.add_argument_group("session")
     run.add_argument("--duration", type=float, metavar="SECONDS", help="stop after this many seconds (default: until the source ends)")
     run.add_argument("--update-rate", type=int, default=40000, metavar="HZ", help="records per second sent to the chip, 8000 .. 40000 (default 40000)")
@@ -428,6 +434,77 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
     return summary, by_user[0]
 
 
+def _run_linear(args, out):
+    """-m iq --linear: the I/Q engine of the research firmware (espdr.iqengine)."""
+    from . import iqengine
+    _check_iq(args)
+    if not txlink.TX_MIN_HZ + 50_000 <= args.freq * 1e6 <= txlink.TX_MAX_HZ - 50_000:
+        raise SystemExit(f"espdr-tx: {args.freq:g} MHz is too close to the edge of 2320 .. 2450 MHz for --linear")
+    lo_hz, actual, offset = iqengine.tune(args.freq * 1e6, args.ppm)
+    try:
+        shaper = iqengine.Shaper(args.iq_rate, args.power, offset, args.iq_correct[0], args.iq_correct[1], tuple(args.dc_correct))
+    except ValueError as e:
+        raise SystemExit(f"espdr-tx: {e}")
+    print(f"espdr-tx {__version__}: IQ with amplitude ({args.iq_rate:g} samples/s, {args.iq_format}) on {args.freq:.6f} MHz (LO {actual / 1e6:.6f} MHz, "
+          f"{offset:+.0f} Hz added to the samples), power {args.power:g} dB, image correction {args.iq_correct[0]:g} {args.iq_correct[1]:g}", file=out)
+    if not (_licence_accepted() or args.accept_licence):
+        print(LICENCE_NOTICE, file=out)
+        raise SystemExit("espdr-tx: read the notice above; run once with --accept-licence to confirm it")
+    if args.accept_licence and not _licence_accepted():
+        _accept_licence()
+    src = iq.open_iq(args.input, args.iq_rate, args.iq_format)
+    if args.dry_run:
+        print("dry run: nothing is sent and the board is not touched", file=out)
+        return 0
+    image = args.image or str(Path(__file__).resolve().parents[2] / "firmware" / "build-iqs" / "iq-source.bin")
+
+    def connect(load):
+        port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load=load, native=args.native, image=image,
+                            log=lambda m: print(m, file=out))
+        return nb.open_link(port)
+
+    link = connect("always" if args.reload else ("never" if args.no_load else "auto"))
+    if not iqengine.supported(link):
+        if args.no_load:
+            raise SystemExit("espdr-tx: the running firmware has no I/Q engine")
+        link.ser.close()
+        link = connect("always")
+    stop, q, err = threading.Event(), queue.Queue(maxsize=16), []
+
+    def producer():
+        try:
+            for block in src.blocks():
+                if stop.is_set():
+                    break
+                q.put(shaper.process(block))
+        except Exception as e:                                   # noqa: BLE001 - reported by the main thread
+            err.append(e)
+        finally:
+            q.put(None)
+
+    threading.Thread(target=producer, daemon=True).start()
+    started, last = time.monotonic(), [0.0]
+
+    def on_status(ev):
+        if not args.quiet and time.monotonic() - last[0] > 0.5:
+            last[0] = time.monotonic()
+            print(f"\r  on air {last[0] - started:6.1f} s   buffer {ev['fill'] * 1000 // iqengine.HOST_RATE:4d} ms   underruns {ev['underruns']}   late {ev['late']}   ",
+                  end="", file=out, flush=True)
+
+    old = signal.signal(signal.SIGINT, lambda *_: stop.set())
+    try:
+        with iqengine.Engine(link, lo_hz) as engine:
+            summary = engine.stream(q, on_status=on_status, stop=stop)
+    finally:
+        signal.signal(signal.SIGINT, old)
+    print("", file=out)
+    if err:
+        raise SystemExit(f"espdr-tx: {err[0]}")
+    print(f"done: {txlink.END_REASONS.get(summary['reason'], summary['reason'])}; underruns {summary['underruns']}, late banks {summary['late']}"
+          + (f", {shaper.clipped} samples limited to full scale" if shaper.clipped else ""), file=out)
+    return 0 if summary["reason"] in (0, 2) else 1
+
+
 def run(args, out=None):
     out = out or sys.stderr
     if args.selftest:
@@ -437,6 +514,8 @@ def run(args, out=None):
             print(line)
         return 0
     is_rtty, is_iq, is_lora = args.mode == "rtty", args.mode == "iq", args.mode == "lora"
+    if args.linear and not is_iq:
+        raise SystemExit("espdr-tx: --linear belongs to -m iq")
     if args.freq is None:
         raise SystemExit("espdr-tx: --freq is required (for example: espdr-tx -f 2350 -i speech.wav); see espdr-tx -h")
     if is_rtty:
@@ -454,6 +533,8 @@ def run(args, out=None):
             raise SystemExit("espdr-tx: give an audio source with -i (a WAV file, '-' for stdin, or 'soundcard') or use --test-tone")
     if not txlink.TX_MIN_HZ / 1e6 <= args.freq <= txlink.TX_MAX_HZ / 1e6:
         raise SystemExit(f"espdr-tx: {args.freq:g} MHz is outside 2320 .. 2450 MHz, the only range this transmitter sends in")
+    if args.linear:
+        return _run_linear(args, out)
     if not 8000 <= args.update_rate <= 40000 or args.update_rate % 8000:
         raise SystemExit("espdr-tx: --update-rate must be 8000, 16000, 24000, 32000 or 40000")
     if not 0 <= args.carrier <= 0.9:
