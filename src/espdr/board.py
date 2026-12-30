@@ -238,7 +238,7 @@ def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, 
             if kind != TX:
                 raise BoardError(f"{found} is an ESP32-C3 with the transmitter firmware (firmware-c3); it has no receiver")
             if flags & need != need:
-                raise BoardError(f"the ESP32-C3 on {found} cannot do this (no I/Q sessions, --linear)")
+                raise BoardError(f"the ESP32-C3 on {found} cannot do this: its firmware has no I/Q sessions (--linear); flash the current firmware-c3")
             last_flags = flags
             return found
     if found and load != "always":

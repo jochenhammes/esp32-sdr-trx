@@ -16,3 +16,9 @@ CONFIG_ESP_PHY_DEBUG=y
 CONFIG_ESP_PHY_DISABLE_PLL_TRACK=y
 # a station that is not connected would otherwise switch the RF off: the analog registers then all read 0
 CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
+# the I/Q session's data must lie in the lowest 128 KiB of SRAM (iq_stream_c3.c): code that need not be in RAM stays in the flash
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y

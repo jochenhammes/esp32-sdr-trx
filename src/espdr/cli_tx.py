@@ -360,6 +360,12 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
     return summary, by_user[0]
 
 
+def _c3_mac(link):
+    """The MAC of the ESP32-C3 on `link`, 12 hex digits: its model files are named after it."""
+    low, high = link.command(nb.CTL_INFO, 1)[1], link.command(nb.CTL_INFO, 2)[1]
+    return (low.to_bytes(4, "little") + high.to_bytes(2, "little")).hex()
+
+
 def _run_linear(args, out):
     """-m iq --linear: the input with its amplitude, through the chip's I/Q playback engine (espdr.iqengine)."""
     from . import iqengine
@@ -394,10 +400,18 @@ def _run_linear(args, out):
         return 0
     port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load="never" if args.no_load else ("always" if args.reload else "auto"),
                         native=args.native, image=args.image, log=lambda m: print(m, file=out), need=board.CTL_BUILD_TX_IQ)
-    session = txlink.Session(nb.open_link(port))
+    link = nb.open_link(port)
+    c3 = bool(board.last_flags & board.CTL_BUILD_C3)
+    if c3:
+        args.c3_mac = _c3_mac(link)
+    session = txlink.Session(link)
     model = _thermal(args, session, out, iqengine.HOST_RATE)
     heat = None
-    if model:
+    if model and c3:
+        # the I/Q path's own switch-on rise (iq_early_*) was measured on an S3: keep the model's own rise, and no memory between runs
+        model.p = dict(model.p, iq_early_hz=model.p["early_hz"], iq_early_lag=0.0)
+        shaper.drift = iqengine.Drift(model)
+    elif model:
         model_file = args.thermal_model or _board_model(args)
         if model_file:                                       # remembers how warm the last transmission left the chip
             heat = config.heat_file(model_file)
@@ -549,9 +563,8 @@ def run(args, out=None):
         except ValueError as e:
             raise SystemExit(f"espdr-tx: {e}")
     link = nb.open_link(port)
-    if c3:  # its thermal model file is named after it
-        low, high = link.command(nb.CTL_INFO, 1)[1], link.command(nb.CTL_INFO, 2)[1]
-        args.c3_mac = (low.to_bytes(4, "little") + high.to_bytes(2, "little")).hex()
+    if c3:
+        args.c3_mac = _c3_mac(link)
     session = txlink.Session(link)
     interrupted = threading.Event()
     summary, by_user = None, False

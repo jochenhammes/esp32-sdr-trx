@@ -1,6 +1,6 @@
 # The transmitter: FM and SSB voice, RTTY and IQ signals from an ESP32-S3
 
-**Boards:** the ESP32-S3 (everything on this page) and, experimentally, the ESP32-C3 (FM, SSB and RTTY only; see
+**Boards:** the ESP32-S3 (everything on this page) and, experimentally, the ESP32-C3 (transmitting only; see
 [firmware-c3](../firmware-c3/README.md) for building and flashing and [C3-TX.md](research/C3-TX.md) for how it performs). The figures on this page were
 measured on the S3.
 

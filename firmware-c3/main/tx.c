@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: 0BSD
  * ESP32-C3 transmitter: the protocol of the ESP32-S3 transmitter (firmware/protocol/control.h and transmit.h) on the C3's USB
- * Serial/JTAG port, polar modulation of the PHY's test carrier only (FM, SSB, RTTY, constant-envelope IQ). No receiver, no
- * I/Q sessions. The record loop is radio_tx_run() of firmware/src/radio.c. */
+ * Serial/JTAG port, polar modulation of the PHY's test carrier (FM, SSB, RTTY, constant-envelope IQ; the record loop is
+ * radio_tx_run() of firmware/src/radio.c) and I/Q sessions through the playback engine (iq_stream_c3.c, which makes the image as a
+ * whole GPL-3.0-or-later). No receiver. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -17,18 +18,19 @@
 #include "hal/usb_serial_jtag_ll.h"
 #include "nvs_flash.h"
 #include "control.h"
+#include "iq_stream_c3.h"
 #include "radio_c3.h"
 #include "transmit.h"
 
 #define CPU_HZ 160000000u
-#define CTL_BUILD_FLAGS (CTL_BUILD_NARROWBAND | CTL_BUILD_TX | CTL_BUILD_C3)
+#define CTL_BUILD_FLAGS (CTL_BUILD_NARROWBAND | CTL_BUILD_TX | CTL_BUILD_TX_IQ | CTL_BUILD_C3)
 #define RING_RECORDS 16384u /* 64 KiB; the host keeps at most about 8000 in it */
 #define WATCHDOG_CYCLES (CPU_HZ / 2u)
 #define CARRIER_LEAD_US 20000u
 #define STATUS_PERIOD_US 5000u
 #define PARK_HZ 2412000000u /* after a session the LO leaves the frequency it sent on: it leaks a little */
 
-static uint32_t ring[RING_RECORDS];
+static uint32_t *const ring = (uint32_t *)C3_BANK_A; /* reserved in iq_stream_c3.c, free outside an I/Q session */
 static struct {
     uint32_t lo_hz, rate_hz, limit_s;
     int32_t drift_hz;
@@ -245,6 +247,34 @@ static uint32_t IRAM_ATTR tx_run(void)
     return (uint32_t)reason << 24 | sat8(underruns) << 16 | (late > 0xFFFF ? 0xFFFF : late);
 }
 
+static uint8_t iq_begin(uint32_t *value)
+{
+    if (tx.lo_hz < TX_MIN_HZ + TX_IQ_EDGE_HZ || tx.lo_hz > TX_MAX_HZ - TX_IQ_EDGE_HZ)
+        return CTL_BAD_ARGUMENT;
+    *value = pll_word(tx.lo_hz);
+    if (!tx_tune(*value))
+        return CTL_FAILED;
+    tx.word = *value;
+    return CTL_OK;
+}
+
+static uint32_t iq_run(void)
+{
+    uint32_t summary = (uint32_t)TX_END_WATCHDOG << 24;
+    portDISABLE_INTERRUPTS();
+    if (iq_c3_prefill()) {
+        start_tx_tone_step(1, 0, (int)iq_c3_gain, 0, 0, 0);
+        TX_FRONTEND_I_REG &= ~(1u << 18); /* switch off the PHY's tone generator: only the engine's samples are sent */
+        summary = iq_c3_play(tx.limit_s);
+        start_tx_tone_step(0, 0, 0, 0, 0, 0);
+    }
+    portENABLE_INTERRUPTS();
+    txcal_work_mode();
+    if (!tune_pll(pll_word(PARK_HZ)))
+        summary = (summary & 0xFFFFFFu) | (uint32_t)TX_END_FAILED << 24;
+    return summary;
+}
+
 /* ---- temperature ---------------------------------------------------------------- */
 
 /* TX_OP_TEMP in the encoding of the S3: range << 24 | sum of 16 raw readings. The sensor runs in one range, -10 .. 80 C, which is
@@ -259,9 +289,13 @@ static uint32_t chip_temperature(void)
     return 2u << 24 | sum;
 }
 
+#ifdef C3_PROBE
+#include "probe.h"
+#endif
+
 /* ---- commands ------------------------------------------------------------------ */
 
-static bool session_wanted;
+static uint32_t (*session_wanted)(void); /* a begin was answered: this runs the session after the reply */
 
 static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
 {
@@ -300,11 +334,20 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
         return CTL_OK;
     case TX_OP_BEGIN: {
         uint8_t status = tx_begin(value);
-        session_wanted = status == CTL_OK;
+        session_wanted = status == CTL_OK ? tx_run : 0;
+        return status;
+    }
+    case TX_OP_IQ_BEGIN: {
+        uint8_t status = iq_begin(value);
+        session_wanted = status == CTL_OK ? iq_run : 0;
         return status;
     }
     default:
+#ifdef C3_PROBE
+        return probe_execute(op, arg, value);
+#else
         return CTL_UNKNOWN_OP;
+#endif
     }
 }
 
@@ -334,6 +377,9 @@ void app_main(void)
             received = 0; /* abandon a request whose sender went away */
             arg_high = 0;
         }
+#ifdef C3_PROBE
+        probe_idle();
+#endif
         int byte = serial_read();
         if (byte < 0) {
             vTaskDelay(1);
@@ -366,8 +412,8 @@ void app_main(void)
         arg_high = op == ESP_ARG_HIGH ? arg : 0;
         reply(op, status, sequence, value);
         if (session_wanted) {
-            session_wanted = false;
-            uint32_t summary = tx_run();
+            uint32_t summary = session_wanted();
+            session_wanted = 0;
             reply(TX_OP_END, CTL_OK, sequence, summary);
             received = 0;
         }

@@ -59,15 +59,16 @@ def heat_file(model_path):
     return model.with_name("iq-heat-" + model.stem.removeprefix("thermal-") + ".json")
 
 
-def iq_correction_file():
-    """Where scripts/iq_cal.py keeps the mixer's image and carrier leak correction of the board."""
-    return config_dir() / "iq-board.json"
+def iq_correction_file(c3_mac=None):
+    """Where the mixer's image and carrier leak correction of the board is kept (scripts/iq_cal.py writes an ESP32-S3's). An
+    ESP32-C3 (`c3_mac`) has its own file: the S3's numbers are not its."""
+    return config_dir() / (f"iq-board-c3-{c3_mac}.json" if c3_mac else "iq-board.json")
 
 
-def iq_correction(path=None):
+def iq_correction(path=None, c3_mac=None):
     """The saved correction as ((iq_gain, iq_phase), (dc_i, dc_q)) for iqengine.Shaper, or None if there is no file.
     ValueError if the file cannot be read as such a correction."""
-    path = Path(path) if path else iq_correction_file()
+    path = Path(path) if path else iq_correction_file(c3_mac)
     try:
         text = path.read_text()
     except FileNotFoundError:
