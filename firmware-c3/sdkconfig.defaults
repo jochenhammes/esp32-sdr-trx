@@ -1,0 +1,13 @@
+# Flashed like any ESP-IDF application. (As a RAM image loaded with `esptool load-ram` the PHY calibration hung.)
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_INT_WDT=n
+CONFIG_ESP_TASK_WDT_EN=n
+CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
+# the PHY's periodic PLL tracking would retune under our feet
+CONFIG_ESP_PHY_DEBUG=y
+CONFIG_ESP_PHY_DISABLE_PLL_TRACK=y
+# a station that is not connected would otherwise switch the RF off: the analog registers then all read 0
+CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
