@@ -19,7 +19,8 @@ BRIDGES = {(0x1A86, 0x55D3), (0x1A86, 0x7523), (0x1A86, 0x55D4), (0x10C4, 0xEA60
            (0x0403, 0x6014)}
 NATIVE = (0x303A, 0x1001)
 
-CTL_BUILD_NARROWBAND, CTL_BUILD_TX, CTL_BUILD_TX_IQ = 1, 2, 4   # CTL_INFO argument 3 (firmware/protocol/control.h)
+CTL_BUILD_NARROWBAND, CTL_BUILD_TX, CTL_BUILD_TX_IQ, CTL_BUILD_C3 = 1, 2, 4, 8   # CTL_INFO argument 3 (firmware/protocol/control.h)
+last_flags = 0      # build flags of the firmware that ensure() found (0: unknown)
 RX, TX = "rx", "tx"
 
 
@@ -220,12 +221,24 @@ def ensure(kind, port=None, bridge=None, load="auto", native=False, image=None, 
 
     load: "auto" loads when another firmware (or none) answers, "never" only checks, "always" loads in any case.
     need: build flags (CTL_BUILD_*) that the firmware must have besides; one without them is replaced."""
+    global last_flags
+    last_flags = 0
     found = find_native(port)
     state = None
-    if found and load != "always":
+    if found:
         flags = probe(found)
+        if flags is not None and flags & CTL_BUILD_C3:
+            # an ESP32-C3: its firmware is in its flash, and the images of this package are not for it
+            if kind != TX:
+                raise BoardError(f"{found} is an ESP32-C3 with the transmitter firmware (firmware-c3); it has no receiver")
+            if flags & need != need:
+                raise BoardError(f"the ESP32-C3 on {found} cannot do this (no I/Q sessions, --linear)")
+            last_flags = flags
+            return found
+    if found and load != "always":
         state = kind_of(flags)
         if state == kind and flags & need == need:
+            last_flags = flags
             return found
         if state == kind and load == "never":
             raise BoardError("the running firmware is too old for this; run without --no-load to replace it")

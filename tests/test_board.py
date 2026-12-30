@@ -81,3 +81,16 @@ def test_the_esptool_command_is_built_from_the_lookup(monkeypatch):
     monkeypatch.setattr("subprocess.run", lambda cmd, **k: seen.append(cmd) or type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})())
     board._esptool(["--port", "/dev/ttyUSB0", "chip-id"], "testing")
     assert seen == [["/x/esptool", "--chip", "esp32s3", "--port", "/dev/ttyUSB0", "chip-id"]]
+
+
+@pytest.mark.parametrize("load", ["auto", "always", "never"])
+def test_ensure_never_loads_an_image_into_a_c3(monkeypatch, load):
+    monkeypatch.setattr(board, "find_native", lambda hint=None: "/dev/ttyACM1")
+    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5: board.CTL_BUILD_TX | board.CTL_BUILD_C3)
+    monkeypatch.setattr(board, "load_ram", lambda *a, **k: pytest.fail("no S3 image for a C3"))
+    assert board.ensure(board.TX, load=load) == "/dev/ttyACM1"
+    assert board.last_flags & board.CTL_BUILD_C3
+    with pytest.raises(board.BoardError, match="no receiver"):
+        board.ensure(board.RX, load=load)
+    with pytest.raises(board.BoardError, match="linear"):
+        board.ensure(board.TX, load=load, need=board.CTL_BUILD_TX_IQ)

@@ -475,6 +475,7 @@ def run(args, out=None):
     if not 0 <= args.carrier <= 0.9:
         raise SystemExit("espdr-tx: --carrier must be between 0 and 0.9")
     plan = _rtty_plan(args) if is_rtty else _iq_plan(args) if is_iq else None
+    txmodes.use_gain_curve()  # the S3's; replaced below if the board turns out to be a C3
     try:
         mod = _modulator(args, args.power, plan)
     except ValueError as e:
@@ -536,6 +537,15 @@ def run(args, out=None):
     print(f"source: {desc}", file=out)
     port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load="never" if args.no_load else ("always" if args.reload else "auto"),
                         native=args.native, image=args.image, log=lambda m: print(m, file=out))
+    c3 = bool(board.last_flags & board.CTL_BUILD_C3)
+    if c3:
+        print("ESP32-C3: using its gain curve; thermal drift correction is not available", file=out)
+        args.thermal = "off"  # the models are of ESP32-S3 boards, and the C3 firmware reads no temperature
+        txmodes.use_gain_curve(txmodes.GAIN_CURVE_C3)
+        try:
+            mod = _modulator(args, args.power, plan)
+        except ValueError as e:
+            raise SystemExit(f"espdr-tx: {e}")
     link = nb.open_link(port)
     session = txlink.Session(link)
     interrupted = threading.Event()
@@ -550,7 +560,9 @@ def run(args, out=None):
         summary, by_user = _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, stream)
         if interrupted.is_set() or summary["reason"] not in (0, 2):
             break
-    if args.restore:
+    if args.restore and c3:
+        print("--restore: nothing to do, the ESP32-C3 keeps its transmitter firmware", file=out)
+    elif args.restore:
         print("resetting the board: it boots what its flash holds", file=out)
         if not board.reset(args.bridge_port):
             print("no UART port found; unplug and replug the board (or press RESET) to get the receiver back", file=out)
