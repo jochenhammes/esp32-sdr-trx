@@ -20,7 +20,7 @@ document. This project uses both, on a plain dev board with a USB cable and no F
 | Board | Receive | Transmit | Firmware |
 |---|---|---|---|
 | **ESP32-S3** with two USB ports | yes | FM, SSB, RTTY, IQ (also `--linear`), thermal drift correction | in the releases, loaded into RAM by the tools |
-| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, experimental; no `--linear`, no thermal drift correction | build and flash it yourself: [firmware-c3](firmware-c3/README.md) |
+| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, experimental; no `--linear`; drift correction only with a model of the board | build and flash it yourself: [firmware-c3](firmware-c3/README.md) |
 
 The ESP32-C3 is not in a release yet: take the tools and the firmware from the source. Its transmitter is weaker than that of the S3 (more frequency
 drift, less suppression of the unwanted sideband); the measurements are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the
@@ -116,7 +116,7 @@ Experiments showed that this board can send LoRa in the amateur band; nothing of
 
 ## Honest limits
 
-* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 3.6 kHz within a minute.
+* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction.
 * Tested on **one** board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment.
   Windows and macOS are untested. Reports from other boards are welcome (issue template *Board / hardware report*).
 * The transmitter's power is **not calibrated** (an estimate: some microwatts at the antenna of a dev board), its harmonics and spurious

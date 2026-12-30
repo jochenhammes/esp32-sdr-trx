@@ -12,7 +12,7 @@ Code: `firmware-c3/`. The host tool is the ordinary `espdr-tx`.
 | SSB, two tones 700 + 1900 Hz, carrier 0 | unwanted sideband -38 / -43 dB, IM3 -36 / -31 dB (`--ssb-delay 1`, the default) | 61 to 63 dB, IM3 33 dB |
 | underruns / late updates | 0 / 0 (2 late updates in one of the runs) | |
 
-`-m iq` uses the same records as FM and RTTY but was not measured on the C3. There is no receiver, no `--linear` and no thermal correction.
+`-m iq` uses the same records as FM and RTTY but was not measured on the C3. There is no receiver and no `--linear`. The thermal correction works with a model of the board, less well than on the S3 ([below](#correction)).
 Power, harmonics and spurious emissions were not measured.
 
 ## Frequency drift
@@ -40,8 +40,32 @@ Uncorrected the carrier covers 3.4 to 4.4 kHz. Predicting each run by the mean o
 temperature and time can do, leaves 0.3 to 1.15 kHz over 58 s (0.3 to 0.65 kHz from 10 s on). The differences are largest in the first seconds, also
 between the two runs with the same start temperature (540 to 600 Hz), so the start temperature does not describe the board's state completely.
 
-**No model has been made.** The firmware answers the temperature request (`TX_OP_TEMP`, 47.1 C idle, readings within 0.1 C) and `espdr-tx` takes a
-model from `~/.config/espdr/thermal-c3-<MAC>.json` or `--thermal-model`, but without such a file nothing is corrected.
+### Correction
+
+The firmware answers the temperature request (`TX_OP_TEMP`; about 47 C idle, readings within 0.1 C; a minute of transmission heats the chip to some
+77 C). The model is that of the S3 (`espdr.thermal`), fitted to the three runs above and to seven more of 15 to 240 s, one of them after 20 minutes
+of rest and two starting warm (52.7 and 56.4 C). It is in [scripts/drift/models/c3-supermini.json](../../scripts/drift/models/c3-supermini.json). On
+the data of the fit it leaves 0.3 kHz rms of 2.4 kHz.
+
+Then new transmissions of 60 s, which were not part of the fit (span: highest minus lowest one-second value of the frequency):
+
+| transmission | start | correction | span | span from 10 s on | rms about its mean |
+|---|---|---|---|---|---|
+| SSB | 47.4 C | off | 4392 Hz | 2820 Hz | 1141 Hz |
+| RTTY | 47.9 C | off | 4012 Hz | 3407 Hz | 1202 Hz |
+| SSB | 46.6 C | on | 1820 Hz | 1151 Hz | 507 Hz |
+| SSB | 47.9 C | on | 1286 Hz | 755 Hz | 344 Hz |
+| RTTY | 47.9 C | on | 928 Hz | 280 Hz | 244 Hz |
+| RTTY | 47.9 C | on | 839 Hz | 317 Hz | 188 Hz |
+| SSB | 53.2 C | on | 657 Hz | 408 Hz | 170 Hz |
+
+The correction takes out most of the drift, but not enough to hold a frequency to some hundred Hz: the goal had been at most +-300 Hz (600 Hz span)
+over a minute, and no run met it. The first seconds are the worst part, as the repeatability above suggests. Only 60 s transmissions were checked
+against new data; longer ones than 240 s were not measured at all. One board, one afternoon, a room of constant temperature.
+
+To use a model, save it as `~/.config/espdr/thermal-c3-<MAC>.json` (`espdr-tx -v` names the file it looked for) or give it with `--thermal-model`.
+Another board needs its own: `scripts/drift/ab_series.py --rx hackrf` (or a PlutoSDR), then `fit_thermal.py MODEL.json series.json --idle 47
+--bounds t0=20:110,t_inf=55:130,k=0:600,k3=-20:20,early_hz=-40000:40000,early_tau=1:600,tau_chip=5:600`.
 
 ## Steering the carrier
 
