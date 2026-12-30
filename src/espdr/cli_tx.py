@@ -400,7 +400,7 @@ def _run_linear(args, out):
     if model:
         model_file = args.thermal_model or _board_model(args)
         if model_file:                                       # remembers how warm the last transmission left the chip
-            heat = Path(model_file).with_name("iq-heat-" + Path(model_file).stem.removeprefix("thermal-") + ".json")
+            heat = config.heat_file(model_file)
         shaper.drift = iqengine.Drift(model, heat)
     stop, q, err = threading.Event(), queue.Queue(maxsize=16), []
 
