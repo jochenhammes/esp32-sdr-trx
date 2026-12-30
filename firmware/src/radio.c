@@ -1184,6 +1184,7 @@ bool radio_iq_stream(uint32_t *summary)
         return false;
     iq_stream_wanted = false;
     *summary = iq_stream_run();
+    iq_end(); /* un-key at once: after a lost host nothing else would until the idle watchdog */
     iq.last_op = cpu_cycles();
     return true;
 }

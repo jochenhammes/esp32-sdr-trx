@@ -24,6 +24,10 @@ DEFAULT = dict(
     early_hz=1118,                       # slow rise at the switch-on that does not follow the sensor (Hz at 2350 MHz): early_hz * (1 - exp(-t / early_tau))
     early_tau=67,
     early_cold_c=0.0,                    # the transient scales with (idle_ref - start temperature) / early_cold_c, 0 = fixed size
+    early_lag=0.0,                       # s; above 0 the rise has two such lags instead of early_tau: it starts flat
+    iq_early_hz=2250,                    # the switch-on rise of the research I/Q path (espdr.iqengine), measured on one board
+    iq_early_lag=2.85,
+    iq_cool_tau=16,                      # s, that rise dies away with this time constant once the transmission has ended
 )
 
 
@@ -51,7 +55,10 @@ def error_hz(t, start_c, p, carrier_hz=REF_HZ):
     e = p["k"] * x ** 2 + p["k3"] * x ** 3
     if p["early_hz"]:
         scale = 1.0 if not p["early_cold_c"] else max(0.0, (p["idle"] - start_c) / p["early_cold_c"] + 1.0)
-        e = e + p["early_hz"] * scale * (1.0 - np.exp(-t / p["early_tau"]))
+        lag = p.get("early_lag", 0.0)
+        left = (1.0 + t / lag) * np.exp(-t / lag) if lag > 0 else np.exp(-t / p["early_tau"])     # share of the rise still to come
+        full = p["early_hz"] * scale
+        e = e + full - (full - p.get("early_start", 0.0)) * left     # early_start: what is left over from the transmission before
     return e * carrier_hz / REF_HZ
 
 

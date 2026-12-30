@@ -106,6 +106,8 @@ with the engine idle or playing at 40 Msps, and bank 2 is compared word by word 
 Two independent reasons against it: the channel is far too slow (more than 1 ms for a buffer that plays for 0.41 ms at 40 Msps and 0.2 ms at 80 Msps), and while the engine reads the bank almost nothing arrives correctly (worse than the CPU, where 4 to 12 % of the words are wrong).
 So **neither master can refill a bank that the engine is reading**; the CPU is good enough in speed and wrong in 4 to 12 % of the words, the DMA is the opposite of what we need.
 
+*Superseded: writing a bank that the engine does not own works, and a ring over three banks streams without gaps. See [IQ-TX-RING.md](IQ-TX-RING.md).*
+
 **Decision for the product.** Design B is dropped (until somebody finds why bank 2 does not take writes during playback; hypothesis: the engine's read port takes the SRAM exclusively for the duration of a trigger and other masters get through only in gaps).
 The product uses **Design A**: one buffer, changed only between bursts, re-triggered with the pause compensation. Concretely:
 

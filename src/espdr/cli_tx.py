@@ -332,7 +332,7 @@ def _board_model(args):
     return config.board_model(args.bridge_port)
 
 
-def _thermal(args, session, out):
+def _thermal(args, session, out, rate=None):
     """The drift correction for this transmission (espdr.thermal.Thermal) or None. 'auto' switches it on when the board has a model file."""
     from . import thermal
     mode, path = args.thermal, args.thermal_model
@@ -355,8 +355,9 @@ def _thermal(args, session, out):
             start_c = session.chip_temperature()
         except (nb.CommandError, OSError) as e:
             print(f"warning: the chip's temperature could not be read ({e}); assuming {start_c:g} C", file=out)
-    c = thermal.Thermal(start_c, args.update_rate, args.freq * 1e6, params)
-    peak = max(abs(c.correction_hz(int(args.update_rate * 150))))
+    rate = rate or args.update_rate
+    c = thermal.Thermal(start_c, rate, args.freq * 1e6, params)
+    peak = max(abs(c.correction_hz(int(rate * 150))))
     print(f"thermal drift correction ({path or 'built-in model'}): chip {start_c:.1f} C {'(read)' if mode == 'sensor' else '(assumed)'}, "
           f"up to {peak:.0f} Hz within 150 s", file=out)
     return c
@@ -469,6 +470,10 @@ def _run_linear(args, out):
             raise SystemExit("espdr-tx: the running firmware has no I/Q engine")
         link.ser.close()
         link = connect("always")
+    model = _thermal(args, txlink.Session(link), out, iqengine.HOST_RATE)
+    model_file = args.thermal_model or _board_model(args)
+    heat = Path(model_file).with_name("iq-heat-" + Path(model_file).stem.removeprefix("thermal-") + ".json") if model_file else None
+    shaper.drift = iqengine.Drift(model, heat) if model else None
     stop, q, err = threading.Event(), queue.Queue(maxsize=16), []
 
     def producer():
@@ -497,6 +502,8 @@ def _run_linear(args, out):
             summary = engine.stream(q, on_status=on_status, stop=stop)
     finally:
         signal.signal(signal.SIGINT, old)
+        if shaper.drift:
+            shaper.drift.save()
     print("", file=out)
     if err:
         raise SystemExit(f"espdr-tx: {err[0]}")

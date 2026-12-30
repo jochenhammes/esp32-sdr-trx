@@ -3,6 +3,7 @@
 The host brings the complex baseband to 100 000 samples a second, scales it to DAC units and corrects the mixer's image and carrier
 leak; the chip interpolates to 40 Msps and plays it gap-free over its three dump banks. The records use the transmitter's protocol, so
 the flow control is that of `txlink`."""
+import json
 import math
 
 from . import dsp, nb, txlink
@@ -28,18 +29,58 @@ def tune(freq_hz, ppm=0.0):
     return lo_hz, actual, freq_hz - actual
 
 
+class Drift:
+    """The carrier's drift, as the frequency to add to the samples: the thermal model (espdr.thermal.Thermal) with the I/Q path's own
+    switch-on rise. That rise is still partly there when the last transmission ended a short while ago, so `state` names a file that
+    remembers it between runs: give the file, call the object in playing order, and call save() after the transmission."""
+
+    def __init__(self, thermal, state=None, now=None):
+        import time
+        self.thermal, self.state = thermal, state
+        p = dict(thermal.p, early_hz=thermal.p["iq_early_hz"], early_lag=thermal.p["iq_early_lag"], early_cold_c=0.0)
+        self.start = 0.0
+        if state:
+            try:
+                last = json.loads(open(state).read())
+                gap = max(0.0, (time.time() if now is None else now) - float(last["end"]))
+                self.start = min(p["early_hz"], max(0.0, float(last["rise"]))) * math.exp(-gap / p["iq_cool_tau"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass                                        # no memory: a cold start
+        thermal.p = dict(p, early_start=self.start)
+
+    def __call__(self, n):
+        hz = self.thermal.correction_hz(n)
+        self.thermal.n += n
+        return hz
+
+    def rise(self):
+        """What the switch-on rise has reached after the samples so far, in Hz at 2350 MHz."""
+        p, t = self.thermal.p, self.thermal.n / self.thermal.rate
+        lag, full = p["early_lag"], p["early_hz"]
+        return full - (full - self.start) * (1.0 + t / lag) * math.exp(-t / lag)
+
+    def save(self, now=None):
+        import time
+        if self.state:
+            try:
+                with open(self.state, "w") as f:
+                    f.write(json.dumps({"end": time.time() if now is None else now, "rise": round(self.rise(), 1)}))
+            except OSError:
+                pass
+
+
 class Shaper:
     """Complex baseband (full scale 1) at any rate -> records for the chip.
 
     `iq_gain` and `iq_phase` correct the mixer's image: Q' = (1 + iq_gain) Q + iq_phase I. `dc` (I, Q in DAC units) cancels the
-    carrier leak. Both belong to the board."""
+    carrier leak. Both belong to the board. `drift` (a Drift) is added to the frequency."""
 
-    def __init__(self, rate_in, power_db=0.0, offset_hz=0.0, iq_gain=0.0, iq_phase=0.0, dc=(0.0, 0.0)):
+    def __init__(self, rate_in, power_db=0.0, offset_hz=0.0, iq_gain=0.0, iq_phase=0.0, dc=(0.0, 0.0), drift=None):
         if not -40.0 <= power_db <= 0.0:
             raise ValueError("the power must be -40 .. 0 dB")
         self.res = dsp.Resampler(rate_in, HOST_RATE) if rate_in != HOST_RATE else None
         self.peak = FULL_PEAK * 10 ** (power_db / 20.0)
-        self.step = 2 * math.pi * offset_hz / HOST_RATE
+        self.offset_hz, self.drift = offset_hz, drift
         self.phase = 0.0
         self.iq_gain, self.iq_phase, self.dc = iq_gain, iq_phase, dc
         self.clipped = 0
@@ -56,9 +97,12 @@ class Shaper:
         if over.any():                                   # limit the envelope, not I and Q apart: that would turn the phase
             self.clipped += int(over.sum())
             y = np.where(over, y / np.maximum(mag, 1e-12), y)
-        if self.step:
-            y = y * np.exp(1j * (self.phase + self.step * np.arange(len(y))))
-            self.phase = (self.phase + self.step * len(y)) % (2 * math.pi)
+        hz = np.full(len(y), float(self.offset_hz))
+        if self.drift is not None:
+            hz += self.drift(len(y))
+        turn = 2 * math.pi / HOST_RATE * np.cumsum(hz)
+        y = y * np.exp(1j * (self.phase + turn))
+        self.phase = (self.phase + turn[-1]) % (2 * math.pi)
         i = self.peak * y.real
         q = self.peak * y.imag
         q = (1.0 + self.iq_gain) * q + self.iq_phase * i

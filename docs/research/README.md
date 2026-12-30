@@ -14,6 +14,7 @@ is therefore limited to fixed buffers changed between bursts.
 |---|---|
 | [IQ-TX-PHASE-A.md](IQ-TX-PHASE-A.md) | the log: failed attempts, **the solution** (clear bit 18 of `0x60006040` after keying), reproduction table, HackRF check, TX filter registers, image correction, level and gain, IM3, seam, phase noise |
 | [DESIGN-IQ-TX.md](DESIGN-IQ-TX.md) | what the engine can be used for, the streaming experiments E1 (CPU refill) and E2 (GDMA refill) with their negative results, the decision |
+| [IQ-TX-RING.md](IQ-TX-RING.md) | **the streaming solution**: a gap-free ring over three banks, I/Q from the host (`espdr-tx -m iq --linear`), SSB, PSK31, RTTY, FreeDV and RADE measured with a PlutoSDR, the drift during the first seconds |
 | [PLAN-IQ-TX.md](PLAN-IQ-TX.md), [PLAN-IQ-TX-B.md](PLAN-IQ-TX-B.md) | the plans (Phase A to D; plan B: the trial-and-error search for the missing step) |
 | [PLAN-LORA-IQ.md](PLAN-LORA-IQ.md), [LORA-IQ.md](LORA-IQ.md) | LoRa at 13 cm: plan and log. A whole frame in one buffer (S) decodes on the air 1 dB from ideal, symbol by symbol (W) works but loses 6 dB, narrow LoRa through the polar path (P, `espdr-tx -m lora`) decodes up to SF10 at 62.5 kHz; a numpy LoRa PHY replaces gr-lora_sdr, which fails at SF5/SF6 |
 | [TX-RESEARCH.md](TX-RESEARCH.md) | the older research notes of the polar transmitter, with Stages 4 to 6 on the engine (static analysis, report of the original author) |
