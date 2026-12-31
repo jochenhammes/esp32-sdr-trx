@@ -27,7 +27,7 @@ def accept_licence(version=""):
     (d / "licence-accepted").write_text(f"accepted with espdr-tx {version}\n")
 
 
-def model_names(bridge_port=None, c3_mac=None):
+def model_names(bridge_port=None, c3_mac=None, esp32_mac=None):
     """The names of the thermal model files of the board, best first: thermal-<serial number of its USB-UART bridge>.json, then
     thermal.json. (The native port reports the same serial number on every board while the firmware runs, the bridge's differs.) With
     several boards attached the bridge must be named with `bridge_port`.
@@ -36,6 +36,8 @@ def model_names(bridge_port=None, c3_mac=None):
     only thermal-c3-<MAC>.json is its own."""
     if c3_mac:
         return [f"thermal-c3-{c3_mac}.json"]
+    if esp32_mac:
+        return [f"thermal-esp32-{esp32_mac}.json"]     # its bridge (often a CH340) has no serial number to name it by
     from serial.tools import list_ports
 
     from . import board
@@ -45,9 +47,9 @@ def model_names(bridge_port=None, c3_mac=None):
     return ([f"thermal-{bridges[0].serial_number}.json"] if len(bridges) == 1 else []) + ["thermal.json"]
 
 
-def board_model(bridge_port=None, c3_mac=None):
+def board_model(bridge_port=None, c3_mac=None, esp32_mac=None):
     """The path of the board's thermal model file, or None if it has none."""
-    for n in model_names(bridge_port, c3_mac):
+    for n in model_names(bridge_port, c3_mac, esp32_mac):
         if (config_dir() / n).exists():
             return str(config_dir() / n)
     return None

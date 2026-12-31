@@ -20,11 +20,14 @@ is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals
 * **The firmware only sends inside 2320 to 2450 MHz** and ends every transmission itself if the host stops sending for half a second
   (tested by killing the tool in the middle of a transmission: the carrier was gone 0.54 s later).
 * It is experimental and was tested on one board. No receive while transmitting.
+* **The first ESP32** transmits too (FM, SSB, RTTY and constant-envelope IQ, 32 000 updates/s, no `--linear`, no drift correction):
+  [research/ESP32.md](research/ESP32.md).
 
 ## What you need
 
 * With an ESP32-C3: one USB cable. Its firmware lives in its flash; `espdr-tx` writes it there when the C3 does not have it or has an older
   one, which **replaces whatever the flash held**. The next point is about the S3.
+* With a first ESP32: one USB cable (to its USB-UART bridge). The firmware is loaded into RAM; the flash is not touched.
 * An ESP32-S3 board with two USB ports and a cable for each ([hardware notes](receiver.md#requirements)). Both tools use the second port (the
   USB-UART bridge) to load the firmware; the board's own USB port carries the audio data.
 * `esp32-sdr-trx` installed ([README](../README.md#2-install)). For a sound card as a source also `sounddevice` and, on Linux, PortAudio

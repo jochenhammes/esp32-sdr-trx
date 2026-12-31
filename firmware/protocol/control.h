@@ -45,8 +45,10 @@
 #define CTL_BUILD_TX 2         /* contains the experimental transmitter (protocol/transmit.h) */
 #define CTL_BUILD_TX_IQ 4      /* the transmitter also takes I/Q sessions (TX_OP_IQ_BEGIN) */
 #define CTL_BUILD_C3 8         /* the ESP32-C3 transmitter (firmware-c3): no receiver, no I/Q sessions, its own gain curve */
+#define CTL_BUILD_ESP32 16     /* the transmitter of the first ESP32 (firmware-esp32): it speaks on UART0, 2 Mbaud */
 #define CTL_SAFE 2   /* abort any activity and release every link output */
 #define CTL_STATUS 3 /* arg: statistic index (ESP_STAT_* / FPGA_STAT_*) */
+#define CTL_SET_BAUD 4 /* first ESP32 only: arg = UART baud rate / 100 (15000 or 20000), in effect after the reply */
 
 /* ESP32-S3 operations. */
 #define ESP_OUTPUTS 16 /* arg 1: drive all 16 link lines low; arg 0: release */

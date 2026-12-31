@@ -14,3 +14,6 @@ src/espdr/images/
 firmware-c3/sdkconfig
 firmware-c3/sdkconfig.old
 firmware-c3/build*/
+firmware-esp32/sdkconfig
+firmware-esp32/sdkconfig.old
+firmware-esp32/build*/

@@ -1,4 +1,4 @@
-"""espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 or ESP32-C3 board on the 13 cm band."""
+"""espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3, ESP32-C3 or ESP32 board on the 13 cm band."""
 import argparse
 import queue
 import re
@@ -10,6 +10,14 @@ from pathlib import Path
 
 from . import __version__, audio, board, config, iq, nb, polar, rtty, txlink, txmodes
 from .config import LICENCE_NOTICE
+
+ESP32_UPDATE_RATE = 32000       # the first ESP32's UART bridge carries about 150 kB/s, 40000 records a second need 160
+
+
+
+class _Default(int):
+    """A default that can be told from the same number typed by the user (the first ESP32 has another one)."""
+
 
 EPILOG = """\
 examples:
@@ -32,6 +40,8 @@ automatically when it is not running (this needs the board's UART USB port as we
 
 An ESP32-C3 needs one USB cable only. Its firmware lives in its flash: the tool writes it there when it finds a C3 without it or with an
 older one (--reload writes it again, --no-load forbids it). Writing replaces whatever the C3's flash held.
+The first ESP32 needs one USB cable too. Its firmware is loaded into RAM, the flash is not touched (--restore resets it, which starts
+what the flash holds). It has no --linear; --update-rate is 32000 and SSB has its own gain curve by default.
 esptool is downloaded the first time it is needed, if it is not installed.
 """
 
@@ -82,8 +92,9 @@ def build_parser():
     ssb = p.add_argument_group("SSB")
     ssb.add_argument("--carrier", type=float, default=0.05, metavar="FRACTION",
                      help="the carrier's share of the peak envelope, 0 .. 0.9: 0 suppresses it, 0.05 leaves a faint pilot to tune to (default)")
-    ssb.add_argument("--ssb-delay", type=float, default=1.0, metavar="UPDATES",
-                     help="delay of the gain path against the frequency path in 25 us updates (default 1.0, measured on one board)")
+    ssb.add_argument("--ssb-delay", type=float, default=None, metavar="UPDATES",
+                     help="delay of the gain path against the frequency path in updates (default 1.0, on the first ESP32 0.5; "
+                          "measured on one board each)")
     rt = p.add_argument_group("RTTY (-m rtty)")
     rt.add_argument("--text", metavar="TEXT", help="the text to send; the typed characters \\r and \\n are sent as carriage return and line feed. "
                                                    "Put your call sign in it: the tool adds none")
@@ -118,7 +129,8 @@ def build_parser():
                      help="--linear: carrier leak correction of this board in DAC units")
     run = p.add_argument_group("session")
     run.add_argument("--duration", type=float, metavar="SECONDS", help="stop after this many seconds (default: until the source ends)")
-    run.add_argument("--update-rate", type=int, default=40000, metavar="HZ", help="records per second sent to the chip, 8000 .. 40000 (default 40000)")
+    run.add_argument("--update-rate", type=int, default=_Default(40000), metavar="HZ",
+                     help="records per second sent to the chip, 8000 .. 40000 (default 40000; on a first ESP32 32000)")
     run.add_argument("--thermal", choices=("auto", "off", "sensor", "nominal"), default="auto",
                      help="cancel the carrier's thermal drift with a model of the board: 'sensor' reads the chip's temperature first, 'nominal' assumes its idle "
                           "temperature, 'auto' (default) is 'sensor' if the board has a model file (thermal-SERIAL.json, SERIAL being that of its USB-UART bridge, or thermal.json "
@@ -132,7 +144,7 @@ def build_parser():
     run.add_argument("-q", "--quiet", action="store_true", help="no progress line")
     run.add_argument("-v", "--verbose", action="store_true", help="more detail")
     brd = p.add_argument_group("board")
-    brd.add_argument("--port", metavar="DEVICE", help="the board's native USB port (default: find it)")
+    brd.add_argument("--port", metavar="DEVICE", help="the board's native USB port; a first ESP32's only port (default: find it)")
     brd.add_argument("--bridge-port", metavar="DEVICE", help="the board's USB-UART port, used to load the firmware (default: find it)")
     brd.add_argument("--no-load", action="store_true", help="do not load firmware: fail if the transmitter is not running")
     brd.add_argument("--reload", action="store_true", help="load the transmitter firmware even if it is running")
@@ -152,7 +164,7 @@ def _modulator(args, power_db, plan=None):
         return txmodes.FmModulator(rate=args.update_rate, deviation=args.deviation, power_db=power_db, preemph=not args.no_preemph,
                                    agc=not args.no_agc, gain_db=args.gain)
     return txmodes.SsbModulator(rate=args.update_rate, sideband=args.mode, carrier=args.carrier, power_db=power_db,
-                                delay=args.ssb_delay, agc=not args.no_agc, gain_db=args.gain)
+                                delay=1.0 if args.ssb_delay is None else args.ssb_delay, agc=not args.no_agc, gain_db=args.gain)
 
 
 def _blocks(args, stop):
@@ -251,11 +263,11 @@ def _iq_plan(args):
 
 
 def _model_names(args):
-    return config.model_names(args.bridge_port, getattr(args, "c3_mac", None))
+    return config.model_names(args.bridge_port, getattr(args, "c3_mac", None), getattr(args, "esp32_mac", None))
 
 
 def _board_model(args):
-    return config.board_model(args.bridge_port, getattr(args, "c3_mac", None))
+    return config.board_model(args.bridge_port, getattr(args, "c3_mac", None), getattr(args, "esp32_mac", None))
 
 
 def _thermal(args, session, out, rate=None):
@@ -299,7 +311,7 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
         # 90 s goes into the LO, and the records carry only what is left.
         ahead = correct.correction_hz(int(correct.rate * 90))
         lo_hz, correct.offset_hz = txlink.shift_lo(lo_hz, float(ahead.max() + ahead.min()) / 2)
-    drift_hz = args.drift if args.drift is not None else 0 if getattr(args, "c3_mac", None) else 210
+    drift_hz = args.drift if args.drift is not None else 0 if getattr(args, "c3_mac", None) or getattr(args, "esp32_mac", None) else 210
     session.configure(lo_hz, args.update_rate, drift_hz=drift_hz, limit_s=3600)
     session.begin(expect_word=txlink.lo_word(lo_hz))
 
@@ -368,8 +380,8 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
     return summary, by_user[0]
 
 
-def _c3_mac(link):
-    """The MAC of the ESP32-C3 on `link`, 12 hex digits: its model files are named after it."""
+def _mac(link):
+    """The MAC of the chip on `link`, 12 hex digits: the model files of an ESP32-C3 and of a first ESP32 are named after it."""
     low, high = link.command(nb.CTL_INFO, 1)[1], link.command(nb.CTL_INFO, 2)[1]
     return (low.to_bytes(4, "little") + high.to_bytes(2, "little")).hex()
 
@@ -411,7 +423,7 @@ def _run_linear(args, out):
     link = nb.open_link(port)
     c3 = bool(board.last_flags & board.CTL_BUILD_C3)
     if c3:
-        args.c3_mac = _c3_mac(link)
+        args.c3_mac = _mac(link)
     session = txlink.Session(link)
     model = _thermal(args, session, out, iqengine.HOST_RATE)
     heat = None
@@ -563,16 +575,31 @@ def run(args, out=None):
     port = board.ensure(board.TX, port=args.port, bridge=args.bridge_port, load="never" if args.no_load else ("always" if args.reload else "auto"),
                         native=args.native, image=args.image, log=lambda m: print(m, file=out))
     c3 = bool(board.last_flags & board.CTL_BUILD_C3)
-    if c3:
-        print("ESP32-C3: using its gain curve", file=out)
-        txmodes.use_gain_curve(txmodes.GAIN_CURVE_C3)
+    esp32 = bool(board.last_flags & board.CTL_BUILD_ESP32)
+    if c3 or esp32:
+        if c3:
+            print("ESP32-C3: using its gain curve", file=out)
+            txmodes.use_gain_curve(txmodes.GAIN_CURVE_C3)
+        else:
+            txmodes.use_gain_curve(txmodes.GAIN_CURVE_ESP32, txmodes.PHASE_MODEL_ESP32)
+            if args.ssb_delay is None:
+                args.ssb_delay = 0.5
+            if isinstance(args.update_rate, _Default):
+                args.update_rate = ESP32_UPDATE_RATE
+                if is_rtty:
+                    stop, blocks, live, desc, stream = sources()         # the text's frequency steps are made for the update rate
+            # the line above was printed before the board was known: these two numbers are this chip's
+            print(f"ESP32: using its gain curve (strongest gain code {txmodes.peak_code(args.power)}) and {args.update_rate} updates/s, "
+                  f"which its serial link keeps up with", file=out)
         try:
             mod = _modulator(args, args.power, plan)
         except ValueError as e:
             raise SystemExit(f"espdr-tx: {e}")
-    link = nb.open_link(port)
+    link = nb.open_link(port, board.ESP32_BAUD) if esp32 else nb.open_link(port)
     if c3:
-        args.c3_mac = _c3_mac(link)
+        args.c3_mac = _mac(link)
+    if esp32:
+        args.esp32_mac = _mac(link)
     session = txlink.Session(link)
     interrupted = threading.Event()
     summary, by_user = None, False
@@ -590,7 +617,8 @@ def run(args, out=None):
         print("--restore: nothing to do, the ESP32-C3 keeps its transmitter firmware", file=out)
     elif args.restore:
         print("resetting the board: it boots what its flash holds", file=out)
-        if not board.reset(args.bridge_port):
+        link.ser.close()
+        if not board.reset(port if esp32 else args.bridge_port):
             print("no UART port found; unplug and replug the board (or press RESET) to get the receiver back", file=out)
     return 0 if summary is None or summary["reason"] in (0, 2) or by_user else 1
 

@@ -167,7 +167,7 @@ check in `main.c`, `dsp_selftest.py`, and `dspbench`. Internal RAM is tight (the
 | `python -m espdr.nb dspbench` | cycles per unit on the chip, SIMD (FIR and CIC) vs C | yes |
 | `make -C firmware PROFILE=1` + `dspbench --profile` | cycles per section (stage 1, comb and history, FIR) | yes |
 
-Continuous integration runs the unit tests (`pytest`), `dsp_selftest.py` and both tools' `--selftest`, builds the S3's two images and the C3's,
+Continuous integration runs the unit tests (`pytest`), `dsp_selftest.py` and both tools' `--selftest`, builds the S3's two images, the C3's and the ESP32's,
 checks that the S3 receiver image contains no transmit code and that the transmitter image fits, and installs the built wheel.
 
 ## The sideband

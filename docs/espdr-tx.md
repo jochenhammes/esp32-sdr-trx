@@ -18,7 +18,7 @@ usage: espdr-tx [-h] [-V] [-f MHZ] [-m {fm,usb,lsb,rtty,iq}] [-i SOURCE] [--test
                 [--bridge-port DEVICE] [--no-load] [--reload] [--native] [--image FILE]
                 [--restore] [--selftest]
 
-espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 or ESP32-C3 board on the 13 cm band.
+espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3, ESP32-C3 or ESP32 board on the 13 cm band.
 
 options:
   -h, --help            show this help message and exit
@@ -62,8 +62,8 @@ FM:
 SSB:
   --carrier FRACTION    the carrier's share of the peak envelope, 0 .. 0.9: 0 suppresses it, 0.05
                         leaves a faint pilot to tune to (default)
-  --ssb-delay UPDATES   delay of the gain path against the frequency path in 25 us updates
-                        (default 1.0, measured on one board)
+  --ssb-delay UPDATES   delay of the gain path against the frequency path in updates (default 1.0,
+                        on the first ESP32 0.5; measured on one board each)
 
 RTTY (-m rtty):
   --text TEXT           the text to send; the typed characters \r and \n are sent as carriage
@@ -103,7 +103,8 @@ IQ input (-m iq):
 
 session:
   --duration SECONDS    stop after this many seconds (default: until the source ends)
-  --update-rate HZ      records per second sent to the chip, 8000 .. 40000 (default 40000)
+  --update-rate HZ      records per second sent to the chip, 8000 .. 40000 (default 40000; on a
+                        first ESP32 32000)
   --thermal {auto,off,sensor,nominal}
                         cancel the carrier's thermal drift with a model of the board: 'sensor'
                         reads the chip's temperature first, 'nominal' assumes its idle
@@ -123,7 +124,7 @@ session:
   -v, --verbose         more detail
 
 board:
-  --port DEVICE         the board's native USB port (default: find it)
+  --port DEVICE         the board's native USB port; a first ESP32's only port (default: find it)
   --bridge-port DEVICE  the board's USB-UART port, used to load the firmware (default: find it)
   --no-load             do not load firmware: fail if the transmitter is not running
   --reload              load the transmitter firmware even if it is running
@@ -152,5 +153,7 @@ automatically when it is not running (this needs the board's UART USB port as we
 
 An ESP32-C3 needs one USB cable only. Its firmware lives in its flash: the tool writes it there when it finds a C3 without it or with an
 older one (--reload writes it again, --no-load forbids it). Writing replaces whatever the C3's flash held.
+The first ESP32 needs one USB cable too. Its firmware is loaded into RAM, the flash is not touched (--restore resets it, which starts
+what the flash holds). It has no --linear; --update-rate is 32000 and SSB has its own gain curve by default.
 esptool is downloaded the first time it is needed, if it is not installed.
 ```
