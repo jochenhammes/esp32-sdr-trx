@@ -30,9 +30,14 @@ DEFAULT = dict(
     iq_cool_tau=16,                      # s, that rise dies away with this time constant once the transmission has ended
 )
 
+# The same for an ESP32-C3 (a Super Mini, docs/research/C3-TX.md). Another crystal and another layout: its frequency first falls fast (a
+# negative switch-on rise) and the chip heats in half a minute. It holds less well than the S3's model does on the S3.
+C3_DEFAULT = dict(DEFAULT, t0=63.13, k=15.68, k3=0.0, t_inf=82.12, tau_chip=35.6, tau_xtal=0.96, idle=47.0, early_hz=-486,
+                  early_tau=5.11)
 
-def load_params(path=None):
-    p = dict(DEFAULT)
+
+def load_params(path=None, base=DEFAULT):
+    p = dict(base)
     if path:
         with open(path) as f:
             p.update({k: float(v) for k, v in json.load(f).items() if k in DEFAULT})
@@ -70,10 +75,11 @@ class Thermal:
         self.start_c, self.rate, self.carrier_hz = float(start_c), float(rate), float(carrier_hz)
         self.n = 0
         self.carry = 0.0
+        self.offset_hz = 0.0                 # the part of the correction that the LO already carries (txlink.shift_lo)
 
     def correction_hz(self, n):
         t = (self.n + np.arange(n)) / self.rate
-        return -error_hz(t, self.start_c, self.p, self.carrier_hz)
+        return -error_hz(t, self.start_c, self.p, self.carrier_hz) - self.offset_hz
 
     def apply(self, records):
         """records: uint32 array of the transmit protocol. Returns a copy with the correction added to the frequency field (whole record units,

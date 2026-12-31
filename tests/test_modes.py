@@ -65,8 +65,8 @@ def test_deviation_limit():
 def test_the_c3_gain_curve_can_be_selected_and_undone():
     try:
         tm.use_gain_curve(tm.GAIN_CURVE_C3)
-        assert tm.RANGE_DB == pytest.approx(15.63)
-        assert (tm.peak_code(0), tm.peak_code(-15.6)) == (64, 127)
+        assert tm.RANGE_DB == pytest.approx(16.31)
+        assert (tm.peak_code(0), tm.peak_code(-16.3)) == (64, 127)
         codes = tm.codes_for_levels(np.array([1.0, 0.5, 1e-3]), 64)
         assert codes[0] == 64 and 64 < codes[1] < codes[2] == 127
         with pytest.raises(ValueError):

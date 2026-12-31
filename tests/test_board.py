@@ -53,26 +53,58 @@ def test_several_bridges_need_a_choice(monkeypatch):
 
 
 def test_esptool_is_run_as_a_module_when_this_python_has_it(monkeypatch):
-    import importlib.util
     import sys
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object() if name == "esptool" else None)
+    monkeypatch.setattr(board, "_module_major", lambda: 5)
     monkeypatch.setattr("shutil.which", lambda name: pytest.fail("the PATH is not needed"))
     assert board.esptool_command() == [sys.executable, "-m", "esptool"]
 
 
 def test_esptool_falls_back_to_the_program_on_the_path(monkeypatch):
-    import importlib.util
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(board, "_module_major", lambda: 0)
     monkeypatch.setattr("shutil.which", lambda name: "/home/u/.local/bin/esptool" if name == "esptool" else None)
+    monkeypatch.setattr(board, "_program_major", lambda exe: 5)
     assert board.esptool_command() == ["/home/u/.local/bin/esptool"]
 
 
-def test_without_esptool_the_error_says_how_to_get_it(monkeypatch):
-    import importlib.util
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+def test_an_old_esptool_is_not_used(monkeypatch, tmp_path):
+    monkeypatch.setattr(board, "_module_major", lambda: 4)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/esptool")
+    monkeypatch.setattr(board, "_program_major", lambda exe: 4)
+    monkeypatch.setattr(board, "tools_dir", lambda: tmp_path)
+    monkeypatch.setattr(board, "install_esptool", lambda log=None: ["downloaded"])
+    assert board.esptool_command() == ["downloaded"]
+
+
+def test_without_esptool_it_is_downloaded_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(board, "_module_major", lambda: 0)
     monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setattr(board, "tools_dir", lambda: tmp_path / "t")
+    ran = []
+
+    def fake_run(cmd, **k):
+        ran.append(cmd)
+        if "venv" in cmd:
+            python = board._venv_python(tmp_path / "t")
+            python.parent.mkdir(parents=True)
+            python.write_text("")
+    monkeypatch.setattr("subprocess.run", fake_run)
+    said = []
+    first = board.esptool_command(log=said.append)
+    assert first == [str(board._venv_python(tmp_path / "t")), "-m", "esptool"]
+    assert len(ran) == 2 and board.ESPTOOL_SPEC in ran[1] and "downloading" in said[0]
+    assert board.esptool_command() == first and len(ran) == 2
+
+
+def test_a_failed_download_says_how_to_get_esptool(monkeypatch, tmp_path):
+    import subprocess
+    monkeypatch.setattr(board, "tools_dir", lambda: tmp_path / "t")
+
+    def fail(cmd, **k):
+        raise subprocess.CalledProcessError(1, cmd, stderr="no network")
+    monkeypatch.setattr("subprocess.run", fail)
     with pytest.raises(board.BoardError, match="pipx install esptool"):
-        board.esptool_command()
+        board.install_esptool(log=lambda m: None)
+    assert not (tmp_path / "t" / "complete").exists()
 
 
 def test_the_esptool_command_is_built_from_the_lookup(monkeypatch):
@@ -83,18 +115,71 @@ def test_the_esptool_command_is_built_from_the_lookup(monkeypatch):
     assert seen == [["/x/esptool", "--chip", "esp32s3", "--port", "/dev/ttyUSB0", "chip-id"]]
 
 
-@pytest.mark.parametrize("load", ["auto", "always", "never"])
-def test_ensure_never_loads_an_image_into_a_c3(monkeypatch, load):
-    monkeypatch.setattr(board, "find_native", lambda hint=None: "/dev/ttyACM1")
-    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5: board.CTL_BUILD_TX | board.CTL_BUILD_C3)
+C3_FLAGS = board.CTL_BUILD_TX | board.CTL_BUILD_TX_IQ | board.CTL_BUILD_C3
+
+
+def _c3(monkeypatch, flags=C3_FLAGS, revision=board.C3_REVISION, bridges=(), chip="ESP32-C3"):
+    """A C3 on /dev/ttyACM1; returns the list of the ports that were flashed."""
+    flashed = []
+    monkeypatch.setattr(board, "native_ports", lambda: ["/dev/ttyACM1"])
+    monkeypatch.setattr(board, "bridge_ports", lambda: list(bridges))
+    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5: flags)
+    monkeypatch.setattr(board, "c3_revision", lambda port: revision)
+    monkeypatch.setattr(board, "c3_parts", lambda image=None: [(0, "c3.bin")])
+    monkeypatch.setattr(board, "detect_chip", lambda port: chip)
     monkeypatch.setattr(board, "load_ram", lambda *a, **k: pytest.fail("no S3 image for a C3"))
-    assert board.ensure(board.TX, load=load) == "/dev/ttyACM1"
-    assert board.last_flags & board.CTL_BUILD_C3
+    monkeypatch.setattr(board, "flash_c3", lambda port, **k: flashed.append(port) or (port, C3_FLAGS))
+    return flashed
+
+
+@pytest.mark.parametrize("load", ["auto", "never"])
+def test_a_c3_with_the_current_firmware_is_used_as_it_is(monkeypatch, load):
+    flashed = _c3(monkeypatch)
+    assert board.ensure(board.TX, load=load, need=board.CTL_BUILD_TX_IQ) == "/dev/ttyACM1"
+    assert board.last_flags & board.CTL_BUILD_C3 and not flashed
     with pytest.raises(board.BoardError, match="no receiver"):
         board.ensure(board.RX, load=load)
-    with pytest.raises(board.BoardError, match="linear"):
-        board.ensure(board.TX, load=load, need=board.CTL_BUILD_TX_IQ)
 
+
+@pytest.mark.parametrize("case", [dict(revision=1), dict(flags=board.CTL_BUILD_TX | board.CTL_BUILD_C3), dict(flags=None)])
+def test_a_c3_without_the_current_firmware_is_flashed(monkeypatch, case):
+    flashed = _c3(monkeypatch, **case)
+    assert board.ensure(board.TX, need=board.CTL_BUILD_TX_IQ, log=lambda m: None) == "/dev/ttyACM1"
+    assert flashed == ["/dev/ttyACM1"] and board.last_flags == C3_FLAGS
+
+
+def test_reload_flashes_the_c3_again(monkeypatch):
+    flashed = _c3(monkeypatch)
+    board.ensure(board.TX, load="always", log=lambda m: None)
+    assert flashed
+
+
+def test_an_unknown_c3_beside_a_bridge_is_not_flashed_unasked(monkeypatch):
+    flashed = _c3(monkeypatch, flags=None, bridges=["/dev/ttyUSB0"])
+    with pytest.raises(board.BoardError, match="--port /dev/ttyACM1"):
+        board.ensure(board.TX)
+    assert not flashed
+    assert board.ensure(board.TX, port="/dev/ttyACM1", log=lambda m: None) == "/dev/ttyACM1" and flashed
+
+
+def test_an_unknown_s3_on_the_native_port_is_loaded_as_before(monkeypatch):
+    _c3(monkeypatch, flags=None, chip="ESP32-S3")
+    monkeypatch.setattr(board, "flash_c3", lambda *a, **k: pytest.fail("not a C3"))
+    states = iter([None, board.CTL_BUILD_TX])
+    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5: next(states))
+    monkeypatch.setattr(board, "load_ram", lambda kind, **k: "/dev/ttyACM1")
+    assert board.ensure(board.TX, log=lambda m: None) == "/dev/ttyACM1"
+
+
+def test_the_detected_chip_is_read_from_esptool(monkeypatch):
+    monkeypatch.setattr(board, "_esptool", lambda *a, **k: "Connected to ESP32-C3 on /dev/ttyACM0:\nChip type:          ESP32-C3 (QFN32)\n")
+    assert board.detect_chip("/dev/ttyACM0") == "ESP32-C3"
+
+
+def test_the_merged_c3_image_is_written_at_zero(monkeypatch, tmp_path):
+    image = tmp_path / "my.bin"
+    image.write_bytes(b"x")
+    assert board.c3_parts(str(image)) == [(0, image)]
 
 def _s3_and_c3(monkeypatch, s3_back_after=2):
     """An S3 (running the receiver) and a C3 on their native ports; loading the S3 takes its port away for a moment."""
@@ -116,7 +201,7 @@ def _s3_and_c3(monkeypatch, s3_back_after=2):
     monkeypatch.setattr(board, "probe", probe)
     monkeypatch.setattr(board, "find_bridge", lambda hint=None: "/dev/ttyBRIDGE")
     monkeypatch.setattr(board, "image_path", lambda kind, override=None: "tx.bin")
-    monkeypatch.setattr(board, "_esptool", lambda args, what: state.update(loaded=True))
+    monkeypatch.setattr(board, "_esptool", lambda args, what, **k: state.update(loaded=True))
     monkeypatch.setattr(board.time, "sleep", lambda s: None)
 
 

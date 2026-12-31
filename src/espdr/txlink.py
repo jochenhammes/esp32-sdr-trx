@@ -49,6 +49,18 @@ def choose_lo(hz, max_offset_steps=44):
     raise TxError("no usable LO frequency near the request")
 
 
+def shift_lo(lo_hz, hz):
+    """The LO about `hz` away from `lo_hz` (as `choose_lo` gave it), as far as the PLL word's low byte keeps the room `choose_lo` asks for;
+    not moved at all where that would leave the band the firmware tunes to. Returns (lo_hz in steps of 100 Hz, the move the PLL word really makes in Hz)."""
+    word = lo_word(lo_hz)
+    low = word & 0xFF
+    steps = min(max(int(round(hz / PLL_STEP_HZ)), min(0, TX_LOW_MARGIN - low)), max(0, 255 - TX_LOW_MARGIN - low))
+    new = int(round(word_hz(word + steps) / 100.0)) * 100
+    if not TX_MIN_HZ <= new <= TX_MAX_HZ:
+        return lo_hz, 0.0
+    return new, steps * PLL_STEP_HZ
+
+
 def plan_lo(center_hz, ppm=0.0, reserve_hz=0.0):
     """Where to put the LO for a signal centred on `center_hz`, and what the records have to add. The PLL word's low byte must leave room
     for the modulation (`choose_lo`), which moves the LO by up to 22 kHz; a constant in every record (`static_hz`) makes up for that

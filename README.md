@@ -20,11 +20,12 @@ document. This project uses both, on a plain dev board with a USB cable and no F
 | Board | Receive | Transmit | Firmware |
 |---|---|---|---|
 | **ESP32-S3** with two USB ports | yes | FM, SSB, RTTY, IQ (also `--linear`), thermal drift correction | in the releases, loaded into RAM by the tools |
-| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, IQ (also `--linear`), experimental; drift correction only with a model of the board | build and flash it yourself: [firmware-c3](firmware-c3/README.md) |
+| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, IQ (also `--linear`), experimental; drift correction only with a model of the board | written into the C3's **flash** by `espdr-tx` ([firmware-c3](firmware-c3/README.md)) |
 
-The ESP32-C3 is not in a release yet: take the tools and the firmware from the source. Its transmitter is weaker than that of the S3 (more frequency
-drift, less suppression of the unwanted sideband); the measurements are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the
-ESP32-S3 unless it says otherwise.
+The ESP32-C3 is not in a release yet: its firmware is in the package from the next release on; until then take tools and firmware from the source.
+`espdr-tx` finds a C3 on its one USB cable and writes the firmware into its flash, replacing what was there; if `esptool` is missing, it downloads it
+on first use. The C3's transmitter is weaker than that of the S3 (more frequency drift, less suppression of the unwanted sideband); the measurements
+are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the ESP32-S3 unless it says otherwise.
 
 ## ESP32-S3 at a glance
 
@@ -116,7 +117,7 @@ Experiments showed that this board can send LoRa in the amateur band; nothing of
 
 ## Honest limits
 
-* ESP32-C3: transmit only, tested on **one** C3 Super Mini with a HackRF; the carrier drifted by up to 4.4 kHz within a minute, 0.7 to 1.8 kHz with the thermal correction. **After a cold start its transmitter is overdriven** ([open fault](docs/research/C3-TX.md#open-fault-overdriven-after-a-cold-start)): `--linear` is then badly distorted.
+* ESP32-C3: transmit only, tested on **one** C3 Super Mini. Its carrier drifts by some 5 kHz within a minute, about 0.6 kHz with a model of the board (longer or warmer transmissions: more); the carrier leak of `--linear` is only 27 to 39 dB down ([measurements](docs/research/C3-TX.md)).
 * Tested on **one** board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment.
   Windows and macOS are untested. Reports from other boards are welcome (issue template *Board / hardware report*).
 * The transmitter's power is **not calibrated** (an estimate: some microwatts at the antenna of a dev board), its harmonics and spurious

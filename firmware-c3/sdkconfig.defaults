@@ -1,4 +1,4 @@
-# Flashed like any ESP-IDF application. (As a RAM image loaded with `esptool load-ram` the PHY calibration hung.)
+# Flashed like any ESP-IDF application (espdr-tx writes it). No Wi-Fi: only the PHY is started (main/tx.c).
 CONFIG_IDF_TARGET="esp32c3"
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
@@ -14,11 +14,7 @@ CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
 # the PHY's periodic PLL tracking would retune under our feet
 CONFIG_ESP_PHY_DEBUG=y
 CONFIG_ESP_PHY_DISABLE_PLL_TRACK=y
-# a station that is not connected would otherwise switch the RF off: the analog registers then all read 0
-CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
 # the I/Q session's data must lie in the lowest 128 KiB of SRAM (iq_stream_c3.c): code that need not be in RAM stays in the flash
-CONFIG_ESP_WIFI_IRAM_OPT=n
-CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
 CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
 CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y

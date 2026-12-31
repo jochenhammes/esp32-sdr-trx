@@ -19,7 +19,10 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh"
           make -C firmware images ESPTOOL="python -m esptool"
+          idf.py -C firmware-c3 build
+          idf.py -C firmware-c3 merge-bin -o c3.bin
           mkdir out
+          cp firmware-c3/build/c3.bin out/esp32-sdr-trx-c3.bin
           cp firmware/build-rx/iq-source.bin out/esp32-sdr-trx-rx.bin
           cp firmware/build-tx/iq-source.bin out/esp32-sdr-trx-tx.bin
           cp firmware/flash/bootloader.bin firmware/flash/partition-table.bin out/
@@ -46,6 +49,7 @@ jobs:
           cp out/esp32-sdr-trx-rx.bin src/espdr/images/rx.bin
           cp out/esp32-sdr-trx-tx.bin src/espdr/images/tx.bin
           cp out/bootloader.bin out/partition-table.bin src/espdr/images/
+          cp out/esp32-sdr-trx-c3.bin src/espdr/images/c3.bin
           # the version is the tag without the v
           sed -i "s/^version = .*/version = \"${GITHUB_REF_NAME#v}\"/" pyproject.toml
           sed -i "s/^__version__ = .*/__version__ = \"${GITHUB_REF_NAME#v}\"/" src/espdr/__init__.py
@@ -56,7 +60,7 @@ jobs:
           espdr-tx --selftest
           # everything that goes on the release page, with checksums of exactly those files
           mkdir release
-          cp dist/* out/esp32-sdr-trx-rx.bin out/esp32-sdr-trx-tx.bin scripts/install-linux.sh udev/70-espdr.rules release/
+          cp dist/* out/esp32-sdr-trx-rx.bin out/esp32-sdr-trx-tx.bin out/esp32-sdr-trx-c3.bin scripts/install-linux.sh udev/70-espdr.rules release/
           # the bare images carry licences that must travel with them (NOTICE says which)
           cp NOTICE LICENSE LICENSES/*.txt release/
           (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS && sha256sum -c SHA256SUMS)

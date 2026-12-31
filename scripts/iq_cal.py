@@ -9,7 +9,8 @@ frequency; the tones carry no call sign. The PlutoSDR only receives (its transmi
     .venv/bin/python scripts/iq_cal.py --ppm 1.0 --measure       # one tone: how good is the saved correction
 
 --ppm is the board's crystal error against the PlutoSDR; the tone must land within 30 kHz of where it is expected. Without the
-correction the image is about 30 dB below the signal. The values belong to one board; they are saved in ~/.config/espdr/iq-board.json."""
+correction the image is about 30 dB below the signal. The values belong to one board; they are saved in ~/.config/espdr/iq-board.json,
+an ESP32-C3's in iq-board-c3-<MAC>.json there (its image is about 40 dB down without)."""
 import argparse
 import json
 import math
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from espdr import config, iqengine
+from espdr import board, cli_tx, config, iqengine, nb
 
 FS = 3e6
 OFFSET = 500e3             # the Pluto is tuned this far below the wanted frequency, away from its DC spike
@@ -115,6 +116,18 @@ def lines(x, tone_hz, offset_hz):
             "leak_db": 20 * math.log10(level(-bb) / tone)}
 
 
+def board_file():
+    """The attached board's correction file, as espdr-tx -m iq --linear reads it: an ESP32-C3 has its own, named after its MAC."""
+    port = board.ensure(board.TX, need=board.CTL_BUILD_TX_IQ)
+    if not board.last_flags & board.CTL_BUILD_C3:
+        return config.iq_correction_file()
+    link = nb.open_link(port)
+    try:
+        return config.iq_correction_file(cli_tx._c3_mac(link))
+    finally:
+        link.ser.close()
+
+
 def calibrate(measure, corr, amplitude, rounds=2, log=print):
     """`measure(corr)` sends a tone with that correction and returns lines(). `amplitude` is the tone's in DAC units.
     Image: it is proportional to the distance of (gain, phase) from the right values, so three magnitudes give the point.
@@ -152,8 +165,9 @@ def main(argv=None):
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--uri", default="ip:plutoplus.local", help="libiio address of the PlutoSDR")
     ap.add_argument("--pluto-gain", type=float, default=30.0, help="receive gain of the PlutoSDR in dB")
-    ap.add_argument("--file", type=Path, default=config.iq_correction_file(), help="where the correction is kept")
+    ap.add_argument("--file", type=Path, help="where the correction is kept (default: the attached board's file, see above)")
     args = ap.parse_args(argv)
+    args.file = args.file or board_file()
     try:
         corr = json.loads(args.file.read_text())
     except (OSError, ValueError):

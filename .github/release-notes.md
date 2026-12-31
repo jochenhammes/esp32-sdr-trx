@@ -1,6 +1,10 @@
 **esp32-sdr-trx** turns one ESP32-S3 dev board into a software-defined transceiver for 13 cm: an `rtl_tcp` receiver for SDR++ (1.84 to 2.79 GHz, 250 or 333 ksps, no FPGA) and an
 experimental FM/SSB voice, RTTY and I/Q transmitter (2320 to 2450 MHz). Built on [eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r.
 
+An **ESP32-C3** board (C3 Super Mini) can transmit too, experimentally (no receiver). `espdr-tx` writes `esp32-sdr-trx-c3.bin` into its **flash**,
+replacing what was there, and downloads `esptool` on first use if the computer has none.
+[What it does and how well](https://github.com/jochenhammes/esp32-sdr-trx/blob/main/docs/research/C3-TX.md).
+
 ## Install (Linux, Python 3.10+)
 
 Download the wheel and `install-linux.sh` below, then:
@@ -13,14 +17,14 @@ espdr-tx --accept-licence -f 2350 -m usb -i soundcard # transmitter: read docs/t
 ```
 
 The wheel contains the firmware images and the tools load the right one into the board's RAM by themselves. Step by step, including the virtual environment and the
-udev rule: [docs/install.md](https://github.com/jochenhammes/esp32-sdr-trx/blob/main/docs/install.md). `esp32-sdr-trx-rx.bin` and `esp32-sdr-trx-tx.bin` are the bare images,
+udev rule: [docs/install.md](https://github.com/jochenhammes/esp32-sdr-trx/blob/main/docs/install.md). `esp32-sdr-trx-rx.bin`, `esp32-sdr-trx-tx.bin` and `esp32-sdr-trx-c3.bin` are the bare images,
 `SHA256SUMS` lists everything.
 
 ## Licences
 
-The host tools and most of the source are 0BSD. The **transmitter image is GPL-3.0-or-later** (it contains `iq_stream.c`), and both images contain Espressif
+The host tools and most of the source are 0BSD. The **transmitter images (S3 and C3) are GPL-3.0-or-later** (they contain `iq_stream.c` or its port), and all images contain Espressif
 code under Apache-2.0: see `NOTICE` and the licence texts below. The complete source of the images is this release's tag (the *Source code* archives below); it
-builds with ESP-IDF v5.5.5, `make -C firmware images`.
+builds with ESP-IDF v5.5.5, `make -C firmware images` (the C3's: `idf.py -C firmware-c3 build`).
 
 ## Tested
 

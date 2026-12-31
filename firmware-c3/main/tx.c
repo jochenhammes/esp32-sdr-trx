@@ -9,20 +9,22 @@
 #include "driver/temperature_sensor.h"
 #include "esp_attr.h"
 #include "esp_cpu.h"
-#include "esp_event.h"
 #include "esp_mac.h"
-#include "esp_wifi.h"
+#include "esp_phy_cert_test.h"
+#include "esp_phy_init.h"
+#include "esp_private/periph_ctrl.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hal/temperature_sensor_ll.h"
 #include "hal/usb_serial_jtag_ll.h"
-#include "nvs_flash.h"
+#include "soc/rtc_cntl_reg.h"
 #include "control.h"
 #include "iq_stream_c3.h"
 #include "radio_c3.h"
 #include "transmit.h"
 
 #define CPU_HZ 160000000u
+#define C3_REVISION 2u /* of this firmware; espdr-tx replaces an older one (CTL_INFO argument 4, espdr.board.C3_REVISION) */
 #define CTL_BUILD_FLAGS (CTL_BUILD_NARROWBAND | CTL_BUILD_TX | CTL_BUILD_TX_IQ | CTL_BUILD_C3)
 #define RING_RECORDS 16384u /* 64 KiB; the host keeps at most about 8000 in it */
 #define WATCHDOG_CYCLES (CPU_HZ / 2u)
@@ -302,10 +304,11 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
     uint8_t mac[6];
     switch (op) {
     case CTL_INFO:
-        if (arg > 3)
+        if (arg > 4)
             return CTL_BAD_ARGUMENT;
         esp_read_mac(mac, ESP_MAC_WIFI_STA);
-        *value = arg == 0 ? CTL_ESP_FIRMWARE_ID : arg == 1 ? load_le(mac, 4) : arg == 2 ? load_le(mac + 4, 2) : CTL_BUILD_FLAGS;
+        *value = arg == 0 ? CTL_ESP_FIRMWARE_ID : arg == 1 ? load_le(mac, 4) : arg == 2 ? load_le(mac + 4, 2)
+                 : arg == 3 ? CTL_BUILD_FLAGS : C3_REVISION;
         return CTL_OK;
     case CTL_SAFE:
     case ESP_STOP:
@@ -353,15 +356,15 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
 
 void app_main(void)
 {
-    /* The ordinary Wi-Fi start brings up clocks, power domain and PHY calibration (esp_phy_enable() alone hung in the
-     * calibration). The station is never told to scan or connect, so it does not transmit. */
-    ESP_ERROR_CHECK(nvs_flash_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    /* The radio without Wi-Fi: the modem's power domain (esp_phy_enable() alone hangs in the calibration without it), then the
+     * PHY's clocks and its full calibration. The marks in RTC_CNTL_STORE2 say how far a start that hangs got. */
+    REG(RTC_CNTL_STORE2_REG) = 1;
+    esp_wifi_power_domain_on();
+    REG(RTC_CNTL_STORE2_REG) = 2;
+    wifi_module_enable();
+    esp_phy_enable(PHY_MODEM_WIFI);
+    phy_wifi_enable_set(1);
+    REG(RTC_CNTL_STORE2_REG) = 3;
 
     temperature_sensor_handle_t sensor;
     temperature_sensor_config_t range = TEMPERATURE_SENSOR_CONFIG_DEFAULT(-10, 80);
