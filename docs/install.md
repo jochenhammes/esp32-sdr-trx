@@ -5,7 +5,9 @@ This page assumes nothing: not a virtual environment, not `pipx`. Linux is the t
 
 ## What you need
 
-This page is about the ESP32-S3. A first ESP32 needs one USB cable and nothing else: install the tools as below and run `espdr-rx` or `espdr-tx`.
+This page is about the ESP32-S3. A first ESP32 needs one USB cable and nothing else: install the tools as below and run `espdr-rx` or `espdr-tx`
+(releases from `v1.1.0` on).
+
 An ESP32-C3 (transmit only) needs one USB cable only and nothing built: install the tools as below and run
 `espdr-tx`, which writes the firmware into the C3's flash itself (see [firmware-c3](../firmware-c3/README.md)).
 
@@ -109,7 +111,8 @@ You need ESP-IDF v5.5.3 or newer to build the firmware (the vendor PHY library a
 
 ```sh
 git clone https://github.com/jochenhammes/esp32-sdr-trx.git && cd esp32-sdr-trx
-. $IDF_PATH/export.sh && make -C firmware images        # build-rx and build-tx
+. $IDF_PATH/export.sh && make -C firmware images        # build-rx and build-tx (ESP32-S3)
+idf.py -C firmware-esp32 build                          # the first ESP32; alone it is enough for that board
 ./scripts/stage-images.sh                                # copies the images into src/espdr/images
 python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]' && pytest
 ```
