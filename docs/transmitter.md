@@ -27,7 +27,7 @@ is [espdr-tx.md](espdr-tx.md) (and `espdr-tx -h`), how it works is in [internals
   one, which **replaces whatever the flash held**. The next point is about the S3.
 * An ESP32-S3 board with two USB ports and a cable for each ([hardware notes](receiver.md#requirements)). Both tools use the second port (the
   USB-UART bridge) to load the firmware; the board's own USB port carries the audio data.
-* `esp32-sdr-trx` installed ([README](../README.md#install)). For a sound card as a source also `sounddevice` and, on Linux, PortAudio
+* `esp32-sdr-trx` installed ([README](../README.md#2-install)). For a sound card as a source also `sounddevice` and, on Linux, PortAudio
   (`sudo apt install libportaudio2`).
 * A receiver to listen with (SDR++ with an SDR, or any 13 cm receiver), and for your first tests a dummy load or a distance of some metres.
 
@@ -70,9 +70,10 @@ Options: `--deviation HZ` (FM), `--no-preemph`, `--carrier FRACTION` (SSB: the c
 `0.5` or more makes a signal that an AM receiver also copies), `--gain DB` and `--no-agc` for the audio level. The audio is band-limited, passes
 a speech AGC and is clipped at full scale, so loud input cannot overdrive the modulator.
 
-Measured with a two-tone test (700 and 1700 Hz) and the carrier reduced step by step: the unwanted sideband stays 29 to 63 dB below the
-wanted tones and third-order intermodulation 33 to 54 dB below them, from a 55 % carrier down to a completely suppressed one. That is the quality
-of a plain amateur SSB transceiver. Speech was understood on a second computer with a HackRF and SDR++ in all of the modes above.
+Measured with a two-tone test (700 and 1700 Hz, `--carrier 0`, a PlutoSDR a short distance away, one board, 2026-12-31): the unwanted sideband
+is **43 to 53 dB** below the wanted tones and third-order intermodulation **26 to 40 dB** below them. The research firmware, which played a short
+buffer in a loop, had given 61 to 63 dB and 33 dB ([research notes](research/TX-RESEARCH.md#reducing-the-carrier-measured-true-ssb-with-a-suppressed-carrier-works));
+those figures were not reached again, and why is not known. Speech was understood on a second computer with a HackRF and SDR++.
 
 ## RTTY
 
@@ -202,8 +203,7 @@ Board 1's model on board 2 helped little (45 s: +2668 -> +2041 Hz). From a cold 
 (the fast rise is smaller after a long rest than after a short pause, and the model has one value). Board 1's figures come from a second session with the model that had been fitted to the first one; board 2's from a validation run after its model was fitted to an earlier run on the same day.
 
 `--thermal` has four settings: `off`; `sensor`; `nominal` (no sensor reading: assume the idle temperature); and **`auto`, the default: `sensor` if the board has a model file, `off` otherwise.** The file is
-`thermal-SERIAL.json` in the configuration directory (`~/.config/espdr/`), SERIAL being the serial number of the board's USB-UART bridge (`espdr-tx -v` names the file it looked for; the native port reports the same number
-for every board while the firmware runs), or `thermal.json` for a single board; `--thermal-model FILE` names one explicitly. Without a file nothing is changed in the signal. With several boards attached name the board's
+`thermal-SERIAL.json` in the configuration directory (`~/.config/espdr/`), SERIAL being the serial number of the board's USB-UART bridge (`espdr-tx -v` names the file it looked for), or `thermal.json` for a single board; `--thermal-model FILE` names one explicitly. Without a file nothing is changed in the signal. With several boards attached name the board's
 bridge with `--bridge-port`. A model file is a JSON with the names of `espdr.thermal.DEFAULT`; the numbers of the two boards above are in `scripts/drift/models/`.
 
 **Making a model for your board** takes about 40 minutes and a PlutoSDR (or another receiver that records the carrier): `scripts/drift/ab_series.py` transmits an SSB tone and RTTY at 2350 MHz in several lengths
@@ -213,6 +213,8 @@ than with the setting from a cold board).
 
 **Limits.** The frequency after the start still depends on the history of the board (a restart after a short pause begins 1 kHz lower than after a long rest on board 2); this is not in the model.
 Transmissions longer than 240 s were not measured (the model flattens out). The measurements use one PlutoSDR as the referee, whose own drift is in all the numbers. Two boards are a small sample.
+On a board that was still warm from repeated transmissions the model of board 2 (this was that board) corrected too much (2026-12-31, the same with `v1.0.0-rc4` and
+`rc5`): over 8 s the carrier moved 1.0 to 1.5 kHz down with the correction and 0.7 to 1.4 kHz up without it. With `--thermal off` you can compare.
 The research notes ([FREQUENCY-DRIFT.md](research/FREQUENCY-DRIFT.md)) hold the raw series.
 
 ## Power
@@ -241,7 +243,7 @@ muted microphone or the wrong input. A sound card's clock differs slightly from 
 
 | | |
 |---|---|
-| Carrier | stable to ±12 Hz over 5 s and ±15 Hz over 20 s (the first seconds are cancelled in the firmware: the board's frequency falls by 194 Hz in the first 5 s as it warms up); over minutes it drifts by up to 2 kHz, see "Thermal drift" above |
+| Carrier | stable to ±12 Hz over 5 s and ±15 Hz over 20 s (the first seconds are cancelled in the firmware: the board's frequency falls by 194 Hz in the first 5 s as it warms up); over minutes it drifts by up to 2 kHz from a warm start and 8 kHz from a cold one, see "Thermal drift" above |
 | Data stream | 40 000 records per second, buffer steady at 190 ms for a file, 120 to 140 ms from a sound card; no underrun or late update in the tests (5 s to 30 s, file, pipes, sound card) |
 | Frequencies | 2320.0, 2350.0, 2385.0, 2400.1234, 2449.9 MHz all came out where the tool said (plus the same +12.4 to +13.2 kHz of crystal error); near a PLL byte boundary the tool moves the carrier by up to 22 kHz and says so |
 | Stop | the tool killed mid-transmission: carrier off 0.54 s later (buffer 190 ms plus the 500 ms watchdog) |
@@ -266,6 +268,7 @@ muted microphone or the wrong input. A sound card's clock differs slightly from 
 
 | Symptom | Cause and fix |
 |---|---|
+| `Permission denied` on `/dev/ttyACM...` | Your user may not open the serial port: `sudo usermod -aG dialout $USER`, then log out and in. |
 | *no USB-UART bridge found, so the firmware cannot be loaded* | Only the native port is connected. Plug in the second USB port as well, or load by hand (hold BOOT, tap RESET) with `--native`. |
 | *several USB-UART bridges found* | Name the board's with `--bridge-port /dev/ttyUSB0`. |
 | SSB sounds like noise | The USB dial is not on the carrier (see *Tuning*), or the demodulator is LSB, or the audio level is too low: watch the input level in the progress line. |

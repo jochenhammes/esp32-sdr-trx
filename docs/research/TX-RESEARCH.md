@@ -1,5 +1,8 @@
 # Can the ESP32-S3 transmit? Research notes
 
+> **A log, written while the transmitter was built.** Statements about what is or is not in the product are those of that time, and the figures are
+> those of the research firmware. What `espdr-tx` does today, and how well, is in the [transmitter guide](../transmitter.md).
+
 **Status: experimental research, not part of the supported firmware.** The narrowband receiver and its releases never transmit. The
 research build is made with `make -C esp32s3 NARROWBAND=1 TXTEST=1` and is loaded into RAM only (`espdr_load.py`, no flash); a reset
 returns the board to whatever is in its flash. Transmitting needs a licence: the firmware refuses anything outside 2320..2400 MHz

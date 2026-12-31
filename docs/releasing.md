@@ -2,7 +2,8 @@
 
 A release is a git tag `vX.Y.Z` on `main`. The `Release` workflow (`.github/workflows/release.yml`) then
 
-1. builds the receiver and the transmitter image of the S3 and the C3's image in the `espressif/idf:v5.5.5` container (`make -C firmware images`),
+1. builds the S3's receiver and transmitter image (`make -C firmware images`) and the C3's image (`idf.py -C firmware-c3 build`) in the
+   `espressif/idf:v5.5.5` container,
 2. builds the wheel with the images inside (`src/espdr/images/`), the version taken from the tag,
 3. installs the wheel into a clean environment and runs both commands' self-tests,
 4. publishes the wheel, the three images, the licence files (`NOTICE`, `LICENSE`, `LICENSES/*`) and `SHA256SUMS` on the release page with generated
@@ -16,7 +17,7 @@ Before tagging:
   transmission into a dummy load or at a distance with a receiver listening, `espdr-rx --flash` and a power cycle if the flash path changed.
 * The release notes say what was tested on which board, and repeat the safety and licence notice of the transmitter guide.
 
-Licences: the transmitter image is GPL-3.0-or-later and the images carry Apache-2.0 code (`NOTICE`). A published image must therefore always
+Licences: the transmitter images (S3 and C3) are GPL-3.0-or-later and the images carry Apache-2.0 code (`NOTICE`). A published image must therefore always
 come with the source of exactly its build: the release page of a tag does that with GitHub's source archives. Do not attach images built from
 uncommitted or unpushed source, and keep the tag as long as its binaries are offered. The ESP-IDF version named in `NOTICE` and the release
 notes must be the one of the workflow's container.

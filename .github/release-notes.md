@@ -30,8 +30,8 @@ builds with ESP-IDF v5.5.5, `make -C firmware images` (the C3's: `idf.py -C firm
 
 One board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment. Receiver: 20 to 120 s runs without lost samples at
 250 and 333 ksps, SDR++ over the bridge. Transmitter: FM and SSB voice from a WAV file, a pipe and a sound card (20 to 30 s without an underrun), five frequencies over the band,
-the carrier stops 0.54 s after the host disappears, crystal correction with `--ppm`. Measured with the carrier suppressed: unwanted sideband 61 to 63 dB and third-order
-intermodulation 33 dB below the wanted tones. All numbers: `docs/research/TX-RESEARCH.md`.
+the carrier stops 0.54 s after the host disappears, crystal correction with `--ppm`. Two tones with the carrier suppressed: unwanted sideband 43 to 53 dB and third-order
+intermodulation 26 to 40 dB below the wanted tones. All numbers: `docs/research/TX-RESEARCH.md`.
 I/Q (`--linear`, new and experimental): RTTY, PSK31, FreeDV and RADE signals made by pluto-tx received with a PlutoSDR; the carrier can sit some hundred Hz off, so
 narrow modes need a receiver that follows it. Numbers: `docs/transmitter.md`.
 

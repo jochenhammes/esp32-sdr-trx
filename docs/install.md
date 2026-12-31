@@ -72,15 +72,21 @@ It puts the commands into `~/.local/bin`.
 
 ## The udev rule (Linux, once)
 
-Without it ModemManager may probe the board's port with AT commands (any byte it sends stops a run), and you need to be in the `dialout` group to use
-the board. The rule fixes both:
+Two things, both once. Your user needs access to the serial ports:
+
+```sh
+sudo usermod -aG dialout $USER                     # then log out and in again
+```
+
+And without the udev rule ModemManager may probe the board's port with AT commands (any byte it sends stops a run). The rule covers the board's
+native port only, not the S3's USB-UART bridge, so it does not replace the group:
 
 ```sh
 sudo cp 70-espdr.rules /etc/udev/rules.d/          # the file is in the release and in the package (src/espdr/udev/); the install script does this for you
 sudo udevadm control --reload && sudo udevadm trigger
 ```
 
-Unplug and replug the board. If you prefer groups: `sudo usermod -aG dialout $USER` and log in again.
+Unplug and replug the board.
 
 ## The first start
 

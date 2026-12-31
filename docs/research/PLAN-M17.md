@@ -1,5 +1,7 @@
 # Plan: M17 (and every other constant-envelope IQ mode of pluto-tx) through the ESP32-S3 transmitter
 
+> Later: `pluto-tx` has its ESP32 device; this plan is kept as it was written.
+
 Branch: `feature/m17`, from `main` (the polar transmitter with RTTY and thermal correction is in the product; the I/Q engine and `-m lora` stay on `research/iq-tx`).
 Status (2026-10-11): **work packages 1 to 4 are done and tested on air** (see "Status of the work packages" at the end); the pluto-tx device (work packages 5 and 6) is next and is built directly in the `pluto-tx` repository on its own branch, not as a patch set. Written 2026-10-05 after reading `pluto-tx` (available on the development machine) and this repository.
 

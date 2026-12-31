@@ -5,14 +5,14 @@ The ESP32-S3 decimates on chip and streams complex samples over its native
 USB Serial/JTAG port (protocol/narrowband.h). This tool tunes the radio,
 starts a run, checks the packets and forwards the samples.
 
-  espdr_nb.py bench --seconds 5                                      # USB throughput test
-  espdr_nb.py run --freq 2400.1e6 --seconds 10 -o capture.cs8        # 250 ksps, int8 I/Q, to a file
-  espdr_nb.py run --freq 2400.1e6 --convert cf32 --tcp 7373          # complex float for GNU Radio
-  espdr_nb.py dspbench                                               # time the on-chip decimator
-  espdr_nb.py selftest                                               # no hardware needed
+  python -m espdr.nb bench --seconds 5                                      # USB throughput test
+  python -m espdr.nb run --freq 2400.1e6 --seconds 10 -o capture.cs8        # 250 ksps, int8 I/Q, to a file
+  python -m espdr.nb run --freq 2400.1e6 --convert cf32 --tcp 7373          # complex float for GNU Radio
+  python -m espdr.nb dspbench                                               # time the on-chip decimator
+  python -m espdr.nb selftest                                               # no hardware needed
 
 The port is found by its USB id (303a:1001); give -p /dev/ttyACMx to choose one. For SDR++ and other
-rtl_tcp clients use espdr_rtltcp.py instead.
+rtl_tcp clients use espdr-rx instead.
 
 Needs pyserial; numpy only for --convert cf32.
 """
@@ -292,7 +292,7 @@ def find_port():
     from serial.tools import list_ports
     found = [p.device for p in list_ports.comports() if p.vid == 0x303A and p.pid == 0x1001]
     if not found:
-        raise ProtocolError("no ESP32-S3 (USB id 303a:1001) found; load the narrowband image first (espdr_load.py)")
+        raise ProtocolError("no ESP32-S3 (USB id 303a:1001) found; load the receiver firmware first (start espdr-rx once, then stop it)")
     if len(found) > 1:
         raise ProtocolError(f"several ESP32-S3 found ({', '.join(found)}); choose one with -p")
     return found[0]

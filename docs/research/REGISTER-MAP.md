@@ -2,7 +2,7 @@
 
 Generated from `esp-phy-lib` `libphy.a` + `librftest.a` (esp32s3), disassembled with the ESP toolchain's `xtensa-esp32s3-elf-objdump -dr`. Each line is a
 literal-pool address that a function loads; it says *which function touches the register*, not what the bits mean. Bit meanings must be confirmed on hardware.
-Start with the MAC/dump block: `mac_common:dactrig` (DAC playback from SRAM) uses `0x60033D64`, see [TX-RESEARCH.md](TX-RESEARCH.md#stage-5-dactrig).
+Start with the MAC/dump block: `mac_common:dactrig` (DAC playback from SRAM) uses `0x60033D64`, see [TX-RESEARCH.md](TX-RESEARCH.md#stage-5-dactrig-a-dac-playback-engine-fed-from-sram-static-analysis-confirmed-by-h0m3us3r-not-yet-reproduced-here).
 
 
 ## Frontend (0x6000_6xxx)
