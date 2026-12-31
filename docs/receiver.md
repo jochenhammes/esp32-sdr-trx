@@ -41,8 +41,9 @@ Tested on: a generic *ESP32-S3-WROOM-1 development board with two USB-C ports* (
 * Python 3.10 or newer; how to install the tools step by step: [install.md](install.md).
 * Optional: an antenna (the board's PCB antenna is enough for strong nearby signals), SDR++ or GNU Radio.
 
-On Linux install the udev rule once. It keeps ModemManager from probing the board's port (any byte it sends would stop a run) and lets you use the
-board without joining the `dialout` group:
+On Linux your user needs access to the serial ports (`sudo usermod -aG dialout $USER`, then log out and in), and you should install the udev rule
+once. It keeps ModemManager from probing the board's native port (any byte it sends would stop a run) and gives the desktop user access to that port;
+it does not cover the USB-UART bridge, which is why the group is needed too:
 
 ```sh
 sudo cp udev/70-espdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
@@ -94,7 +95,7 @@ appears at a negative frequency. `--convert cf32` conjugates it to the usual con
 
 The `--gain` selector (0 to 127) is a table index, not dB: roughly 1 dB per step from 35 to 76, and values above 83 repeat the
 low end. The default 60 puts the noise at about 20 counts of the int8 samples; 24 leaves only about 2 counts, which is mostly
-quantization noise. If strong signals clip (`max |I|` near 127), lower the gain or raise `--shift` (default 4).
+quantization noise. If strong signals clip (`max |I|` near 127), lower the gain (or, when recording with `python -m espdr.nb run`, raise its `--shift`, default 4).
 
 With a CW carrier at 2400.05 MHz from a PlutoSDR, the received tone stepped 50.8, 39.8 and 29.7 dB above the noise for
 TX attenuations of 30, 40 and 50 dB: linear over at least 20 dB. There is no absolute calibration.
@@ -119,7 +120,7 @@ synthesizer (up to ±190 Hz) digitally.
 | USB throughput (bench, one xHCI host) | 0.87 MB/s sustained (13.6 packets of 64 bytes per ms), 0 bad blocks; the chip waits 95 % of the time for the host |
 | Narrowband stream | 0.50 MB/s at cs8 and 250 ksps; 0.67 MB/s at 333 ksps |
 | Signal processing per capture unit | 285 000 of 480 000 CPU cycles (59 %) at 250 ksps, 295 000 (61 %) at 333 ksps in the on-chip test; worst unit in live runs 62 % and 65 % |
-| 120 s runs, 250 ksps (and 3 × 30 s at 333 ksps: 10.0005 M samples each) | 30 000 3xx samples (the end of a unit), none lost; one unit join a few pairs off per run is counted and accepted |
+| 120 s runs, 250 ksps (and 3 × 30 s at 333 ksps: 10.0005 M samples each) | 30.0003 million samples (the few extra are the end of a unit), none lost; one unit join a few pairs off per run is counted and accepted |
 | 2 min through the bridge at 2.4 MS/s | no dropped blocks |
 | Retune | about 50 ms |
 | Filter (host test, bit-exact against an integer model) | passband flat to 0.04 dB; aliases at least 71 dB down |
@@ -142,7 +143,7 @@ synthesizer (up to ±190 Hz) digitally.
   The tools report such a request (`status 6`), and the bridge then stays on the last frequency that worked and says so.
 * **The receiver image never transmits.** The transmitter is a separate image ([transmitter guide](transmitter.md)); the tools switch between them.
 * **One board tested.** Please report others, with `lsusb` and the output of `bench`.
-* **Image rejection** (I/Q balance of the Wi-Fi front end) is not measured.
+* **Image rejection** (I/Q balance of the Wi-Fi front end) is about 32 to 39 dB (one board, a PlutoSDR tone at 2320 to 2390 MHz, 2026-12-31).
 
 ## Troubleshooting
 

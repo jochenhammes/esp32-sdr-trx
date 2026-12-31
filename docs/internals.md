@@ -73,7 +73,7 @@ front of it (`firmware/flash/`, written by `espdr-rx --flash`). Three things mak
   narrowband link puts the exception vectors in core 1's bank (`0x4037C000`) instead of `0x40374000`. The Makefile derives that linker script
   from `memory.ld` with `sed`; the FPGA firmware keeps `memory.ld` and stays byte-identical.
 * **An application descriptor.** The bootloader reads an `esp_app_desc_t` from the start of the first flash-mapped segment and checks its
-  eFuse-revision limits. `src/app_desc.c` provides one (magic word, revision limits 0 to 9999).
+  eFuse-revision limits. `firmware/src/app_desc.c` provides one (magic word, revision limits 0 to 9999).
 * **Two placeholder flash segments.** The bootloader maps the application's read-only data (`0x3C000000`) and code (`0x42000020`) through the
   flash cache and asserts if there are none. The link adds 256 bytes of the former (holding the descriptor) and 16 bytes of the latter. Nothing
   uses them at run time.
@@ -162,12 +162,13 @@ check in `main.c`, `dsp_selftest.py`, and `dspbench`. Internal RAM is tight (the
 | Test | What it proves | Hardware |
 |---|---|---|
 | `python firmware/tools/dsp_selftest.py` | `dsp.c` is bit-exact against an independent integer model for R2 2, 3 and 4, cs8/cs16, random unit lengths; random start phases of the block counter and the wrap of the pair index; passband flat, aliases at the predicted level | no |
-| `espdr-rx --selftest` | packet parser against a simulated ESP: clean, with gaps, with stray bytes; bench | no |
+| `python -m espdr.nb selftest` | packet parser against a simulated ESP: clean, with gaps, with stray bytes; bench | no |
 | `espdr-rx --selftest` | rtl_tcp server against a simulated ESP: header, tones at the radio's rate (250 and 333 ksps), 1.024 and 2.4 MS/s, DC removal, retune, reconnect | no |
 | `python -m espdr.nb dspbench` | cycles per unit on the chip, SIMD (FIR and CIC) vs C | yes |
 | `make -C firmware PROFILE=1` + `dspbench --profile` | cycles per section (stage 1, comb and history, FIR) | yes |
 
-Continuous integration runs the first three and builds both firmware images, and checks that the FPGA firmware is unchanged.
+Continuous integration runs the unit tests (`pytest`), `dsp_selftest.py` and both tools' `--selftest`, builds the S3's two images and the C3's,
+checks that the S3 receiver image contains no transmit code and that the transmitter image fits, and installs the built wheel.
 
 ## The sideband
 
@@ -195,8 +196,8 @@ like switches. The real I/Q input is the playback engine, used by the I/Q sessio
 **Polar modulation.** For FM only the frequency moves. For SSB the host computes the *analytic signal* of the audio (the audio plus `j` times its
 Hilbert transform: positive frequencies only, which is the upper sideband), adds a carrier, and sends its magnitude (the gain code) and the derivative of its phase
 (the frequency). The transmitter's amplitude path responds one update (25 microseconds) before its frequency path, so the host delays the gain by one
-update. With 40 000 updates per second the figures are: unwanted sideband 61 to 63 dB and third-order intermodulation 33 dB below the wanted tones with a
-fully suppressed carrier.
+update. With 40 000 updates per second and a fully suppressed carrier, two tones give an unwanted sideband 43 to 53 dB and third-order intermodulation
+26 to 40 dB below the wanted tones ([transmitter guide](transmitter.md#modes); the research firmware had measured 61 to 63 dB and 33 dB).
 
 **RTTY** is plain FSK, not audio: `espdr.rtty` turns the text into Baudot frames (the table, the shift codes and the framing are those of the RTTY mode of
 pluto-tx, and a test compares them), `OffsetStream` turns the frames into the frequency of the tone at the update rate (0 for the lower tone, the shift for the
@@ -223,7 +224,7 @@ one record per update:
 
 The offset is limited to ±44 steps (±20 kHz) and the programmed word's low byte must lie in 48 to 207, so that a modulation never carries into the next byte of the word
 (a glitch of 117 kHz would result). The host moves the LO by up to 22 kHz where the request would violate that, and says so. A session ends with the end record, after
-the longest session (default 10 minutes), or when no byte arrives for 500 ms (the watchdog). The receiver is then set up again.
+the longest session (the firmware's default is 10 minutes, `espdr-tx` asks for an hour), or when no byte arrives for 500 ms (the watchdog). The receiver is then set up again.
 
 **Two images.** The transmitter code costs 1.75 KB of the 61 KB in the code bank of core 0 and no RAM, so a combined image would fit. It is kept separate on purpose: the
 receiver image (`firmware/build-rx`) can be shown to contain no transmit code (CI checks that), and the tools switch images in a few seconds.

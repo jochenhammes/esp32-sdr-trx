@@ -6,7 +6,7 @@
 transmitter.*
 
 Every ESP32-S3 has a 2.4 GHz Wi-Fi radio, and somewhere inside it is an I/Q stream and a test-tone generator that Espressif does not
-document. This project uses both, on a plain dev board with a USB cable and no FPGA:
+document. This project uses both, on a plain dev board with no FPGA:
 
 * **Receive** (`espdr-rx`): 1.84 to 2.79 GHz, 250 or 333 ksps of 8-bit I/Q. The chip decimates its 16 Msps ADC stream itself; a bridge makes it an
   `rtl_tcp` server, so **SDR++**, GNU Radio and anything else that speaks `rtl_tcp` can use it.
@@ -15,17 +15,81 @@ document. This project uses both, on a plain dev board with a USB cable and no F
   which needs no sample buffers and can run for as long as you like. `-m iq --linear` uses the chip's I/Q playback engine instead (samples from SRAM, found by
   h0m3us3r; streaming method after [NoModem](https://github.com/jonathanmuller/NoModem)) and sends amplitude too: [how it performs](docs/transmitter.md#iq-with-amplitude---linear-experimental). Transmitting takes an amateur radio licence; read [the transmitter guide](docs/transmitter.md) first.
 
-## Supported boards
+## Quick start (Linux)
 
-| Board | Receive | Transmit | Firmware |
-|---|---|---|---|
-| **ESP32-S3** with two USB ports | yes | FM, SSB, RTTY, IQ (also `--linear`), thermal drift correction | in the releases, loaded into RAM by the tools |
-| **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, IQ (also `--linear`), experimental; drift correction only with a model of the board | written into the C3's **flash** by `espdr-tx` ([firmware-c3](firmware-c3/README.md)) |
+### 1. What you need
 
-The ESP32-C3's firmware is in the releases from `v1.0.0-rc5` on.
-`espdr-tx` finds a C3 on its one USB cable and writes the firmware into its flash, replacing what was there; if `esptool` is missing, it downloads it
-on first use. The C3's transmitter is weaker than that of the S3 (more frequency drift, less suppression of the unwanted sideband); the measurements
-are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the ESP32-S3 unless it says otherwise.
+* A board:
+
+  | Board | Receive | Transmit | Cables |
+  |---|---|---|---|
+  | **ESP32-S3** with **two** USB ports | yes | yes | two (the second port, a USB-UART bridge, loads the firmware) |
+  | **ESP32-C3** (tested: C3 Super Mini) | **no** | yes, experimental | one |
+
+* Linux with Python 3.10 or newer (Windows and macOS are untested).
+* For transmitting: **an amateur radio licence** that covers the frequency. Read [the transmitter guide](docs/transmitter.md#read-this-first) first.
+
+### 2. Install
+
+Download the two files `esp32_sdr_trx-X.Y.Z-py3-none-any.whl` and `install-linux.sh` of the newest release from the
+[releases page](https://github.com/jochenhammes/esp32-sdr-trx/releases) (release candidates are marked *Pre-release*) into one folder, then:
+
+```sh
+sudo apt install python3-venv                   # Debian and Ubuntu
+chmod +x install-linux.sh                       # downloads have no execute right yet
+./install-linux.sh esp32_sdr_trx-*.whl --audio  # --audio: a sound card as a transmit source (also: sudo apt install libportaudio2)
+sudo usermod -aG dialout $USER                  # access to the serial ports; then log out and in again
+```
+
+The script installs into an environment of its own, puts the commands `espdr-rx` and `espdr-tx` into `~/.local/bin` and asks whether to install a
+udev rule (say yes: it keeps ModemManager away from the board). There is nothing to build: the firmware is in the package. Other ways to install,
+and how to remove it: [docs/install.md](docs/install.md).
+
+### 3. Receive (ESP32-S3)
+
+Connect **both** USB cables, then:
+
+```sh
+espdr-rx                    # loads the receiver into the board's RAM (about 8 s) and serves rtl_tcp on 127.0.0.1:1234
+```
+
+In SDR++ choose the source **RTL-TCP**, host `127.0.0.1`, port `1234`, and press play (1.84 to 2.79 GHz; about 200 kHz wide). Stop `espdr-rx` with
+Ctrl-C. If signals appear a few kHz off, correct the board's crystal: `espdr-rx --ppm 5.5`. More: [receiver guide](docs/receiver.md).
+
+### 4. Transmit (ESP32-S3 and ESP32-C3)
+
+```sh
+espdr-tx --accept-licence -f 2350 --test-tone 1000 --duration 5    # first test; --accept-licence is needed only once
+espdr-tx -f 2350 -i speech.wav                                     # FM voice from a WAV file
+espdr-tx -f 2350 -m usb -i soundcard                               # SSB from the sound card (-m lsb: lower sideband)
+espdr-tx -f 2350 -m rtty --text "CQ CQ DE <your call sign> K"      # RTTY, 45.45 baud, 170 Hz shift
+arecord -f S16_LE -r 16000 -c 1 | espdr-tx -f 2350 -i - --rate 16000    # raw samples from a pipe
+```
+
+`-f` is the frequency in MHz (2320 to 2450). Ctrl-C stops. `--power -6` sends 6 dB weaker, `--ppm` corrects the crystal (positive if the board
+transmits too high), `--dry-run` shows the settings and sends nothing. **The tool adds no call sign.** All options: `espdr-tx -h`; modes, IQ input
+(M17, PSK31, FreeDV) and tuning your receiver: [transmitter guide](docs/transmitter.md).
+
+The tools switch the S3 between receiver and transmitter by themselves. Nothing is written to the S3's flash (unless you ask with
+`espdr-rx --flash`): a reset brings back what was on the board before.
+
+### 5. With an ESP32-C3
+
+Connect its one cable and use the `espdr-tx` commands of step 4. The first time, the tool **writes the firmware into the C3's flash, replacing what
+was there**. If the computer has no `esptool`, it downloads it (needs the internet once). It does not receive. Its carrier drifts more than the S3's;
+what it does and how well: [docs/research/C3-TX.md](docs/research/C3-TX.md).
+
+### If something does not work
+
+| Symptom | Fix |
+|---|---|
+| `espdr-rx: command not found` | `~/.local/bin` is not in your `PATH`: log out and in again, or call `~/.local/bin/espdr-rx` |
+| `Permission denied` on `/dev/ttyACM...` | join the `dialout` group (step 2) and log in again |
+| `no USB-UART bridge found` | S3: connect the second USB port too |
+| `no native USB port (303a:1001) ...` | connect the board's native USB port |
+| several boards attached | name the port: `--port` (native) and, for the S3, `--bridge-port` (UART bridge) |
+
+More symptoms: [receiver](docs/receiver.md#troubleshooting) and [transmitter](docs/transmitter.md#troubleshooting) troubleshooting.
 
 ## ESP32-S3 at a glance
 
@@ -36,66 +100,18 @@ are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is abo
 | Bandwidth | 250 ksps (±100 kHz) or 333 ksps (±133 kHz) | voice, 300 to 3000 Hz; RTTY 170 Hz shift |
 | Modes | rtl_tcp server | FM (±2.5 kHz), USB, LSB, RTTY, IQ input with a constant envelope (M17, FSK); any IQ with `--linear` (PSK31, FreeDV, RADE) |
 | Sources | the Wi-Fi front end | WAV file, `-` (pipe), sound card; RTTY: text or text file |
-| Status | stable, one board tested | experimental, one board tested |
+| Status | stable, one board tested | experimental, one board tested (thermal correction: two) |
 
-## Install
-
-You need an ESP32-S3 board **with two USB ports** (the second one is a USB-UART bridge that lets the tools load the firmware without buttons), a USB
-cable for each, Linux, and Python 3.10 or newer. Download the wheel `esp32_sdr_trx-X.Y.Z-py3-none-any.whl` and `install-linux.sh` from the
-[releases page](https://github.com/jochenhammes/esp32-sdr-trx/releases), then:
-
-```sh
-chmod +x install-linux.sh                      # downloads have no execute right yet
-./install-linux.sh esp32_sdr_trx-X.Y.Z-py3-none-any.whl --audio     # --audio: a sound card as the transmit source
-```
-
-That creates a virtual environment of its own, links `espdr-rx` and `espdr-tx` into `~/.local/bin` and offers the udev rule. The package carries the firmware
-images; there is nothing to build. **[docs/install.md](docs/install.md)** explains every step, the manual way with `python3 -m venv`, `pipx`, the udev
-rule, execute rights and how to remove it.
-
-## Use
-
-```sh
-espdr-rx                                      # loads the receiver firmware if needed, starts the rtl_tcp server on 127.0.0.1:1234
-                                              # in SDR++: source RTL-TCP, host 127.0.0.1, port 1234, play
-
-espdr-tx --accept-licence -f 2350 -i speech.wav                  # FM voice from a WAV file (the first time only: --accept-licence)
-espdr-tx -f 2350 -m usb -i soundcard --power -6                  # SSB from the sound card, 6 dB below the strongest setting
-arecord -f S16_LE -r 16000 -c 1 | espdr-tx -f 2350 -m usb -i - --rate 16000   # raw samples from a pipe
-espdr-tx -f 2350 -m rtty --text "RYRY CQ CQ DE <your call sign> K"            # RTTY, 45.45 baud, 170 Hz shift (the tones of pluto-tx)
-```
-
-Both tools load the right firmware into the board's RAM by themselves and switch it when needed (a few seconds); nothing is written to the
-flash unless you ask (`espdr-rx --flash`). `-h` explains every option and shows examples; the full reference is in
-[docs/espdr-rx.md](docs/espdr-rx.md) and [docs/espdr-tx.md](docs/espdr-tx.md).
+The ESP32-C3 has the same transmit modes; its firmware is in the releases from `v1.0.0-rc5` on.
 
 ## Temperature correction for the transmitter (`--thermal`)
 
-**Why.** The transmitter warms up while it sends: the chip's temperature sensor climbs from about 42 C (or 20 C after a long rest) to 57 C within a few minutes. The board's 40 MHz crystal changes its frequency with that, and
-the carrier at 2.35 GHz moves with it. Measured against a PlutoSDR it ran away by **+230 Hz in 15 s, +800 Hz in 45 s and +2000 Hz in 120 to 150 s** on one board and by **+2700 Hz in 45 s and +4400 Hz in 120 s** on the other, by 20 to 200 Hz
-per second. That is too much for **RTTY** (a 170 Hz shift tolerates about 85 Hz, and a receiver's automatic tuning has to chase the signal) and for **SSB**, where the voice is only right if you are tuned to the carrier.
-
-**How it works.** The chip has an on-chip temperature sensor, which the firmware reads between transmissions (`TX_OP_TEMP`). The host predicts the frequency error from the temperature at the start and the
-time since the start, with a small model of the crystal (a curve around its turning point, the chip heating towards 58 C, plus a fast rise at the switch-on that the sensor does not show), and adds the opposite to
-the frequency field of every record. It works for FM, SSB and RTTY alike, needs no change on the receiving side, and costs nothing in the chip's 25 microsecond loop.
-
-**Tested on two boards, and the numbers belong to the board.** The two boards have the same crystal error and the same heating, but crystals with different turning points (47 C and 41 C) and a very different fast rise at the switch-on, so each board needs
-its own model; the first board's model helps the second one little. With its own model the change of the frequency over a transmission fell on board 1 from +700 to +2050 Hz to **+27 to +66 Hz** (45 and 120 s; +396 Hz at the worst) and on board 2
-from +2700 to +4400 Hz to **+107 to -323 Hz**; from a cold start (20 to 23 C) the excursion shrank from 4.6 kHz to 1.2 kHz on board 2. What remains: the first seconds after a cold start, and the dependence on how long the board rested before.
-Two boards are a small sample; the measurements are in [the transmitter guide, "Thermal drift"](docs/transmitter.md#thermal-drift---thermal) and in the [research notes](docs/research/FREQUENCY-DRIFT.md).
-
-**How to use it.** `--thermal auto` is the default: the correction runs if the board has a model file and is off otherwise, so a board without a model is never changed.
-
-```sh
-espdr-tx -f 2350 -m usb  -i speech.wav --ppm 5.4                       # auto: uses ~/.config/espdr/thermal-<bridge serial>.json if it exists
-espdr-tx -f 2350 -m rtty --text "RYRY CQ CQ DE <your call sign> K" -v   # -v says which model file it looked for
-espdr-tx -f 2350 -m rtty --text-file message.txt --thermal nominal      # no sensor reading: assumes the idle temperature
-espdr-tx -f 2350 -m usb  -i speech.wav --thermal off                    # never
-espdr-tx -f 2350 -m usb  -i speech.wav --thermal-model my-board.json    # a model file of your own
-```
-
-To get a model for your board, run `scripts/drift/ab_series.py`, `ab_analyse.py` and `fit_thermal.py` (about 40 minutes of transmitting at 2350 MHz and a PlutoSDR as the receiver; include a cold start), and save the result as
-`~/.config/espdr/thermal-<serial number of the board's USB-UART bridge>.json`. The models of the two tested boards are in `scripts/drift/models/` as examples. Set `--ppm` again when you switch the correction on.
+The board warms up while it sends, and its crystal moves the carrier with it: by up to some kHz within minutes, too much for RTTY and SSB. The tool
+reads the chip's temperature, predicts the error with a model and adds the opposite to the signal. **The numbers belong to the board.** `--thermal auto`
+(the default) corrects only if a model file for the board exists (`~/.config/espdr/thermal-<serial number of the USB-UART bridge>.json`); without one
+the signal is not changed. With its own model the change of the frequency over a transmission fell from several kHz to some hundred Hz on the two S3
+boards tested. How to measure a model (about 40 minutes and a PlutoSDR), the figures and the limits:
+[transmitter guide, "Thermal drift"](docs/transmitter.md#thermal-drift---thermal) and [research notes](docs/research/FREQUENCY-DRIFT.md).
 
 ## Documentation
 
@@ -105,6 +121,7 @@ To get a model for your board, run `scripts/drift/ab_series.py`, `ab_analyse.py`
 | [Receiver guide](docs/receiver.md) | requirements, first run, SDR++, GNU Radio, gain, frequency accuracy, limits, troubleshooting |
 | [Transmitter guide](docs/transmitter.md) | **licence and safety**, modes, power, tuning your receiver, sources, measured performance, limits |
 | [espdr-rx](docs/espdr-rx.md), [espdr-tx](docs/espdr-tx.md) | command line reference (also `-h`) |
+| [ESP32-C3](docs/research/C3-TX.md), [its firmware](firmware-c3/README.md) | what the C3 does and how well, how to build it |
 | [How it works](docs/internals.md) | the time budget, the decimator, the USB stream, the transmit protocol and polar modulation |
 | [Research notes](docs/research/TX-RESEARCH.md) | how the transmitter was found out, with every measurement |
 | [Research archive](docs/research/README.md) | I/Q playback engine, LoRa, carrier drift: every measurement and the research code |
@@ -132,5 +149,5 @@ transmitter, the tools and the documentation) were developed by Jochen Hammes wi
 documentation was measured. Not affiliated with or endorsed by Espressif.
 
 **Licences:** the source is Zero-Clause BSD ([LICENSE](LICENSE)) except `firmware/src/iq_stream.c` and its ESP32-C3 port `firmware-c3/main/iq_stream_c3.c`, which follow the stream mode of
-[NoModem](https://github.com/jonathanmuller/NoModem) by Jonathan Muller and is GPL-3.0-or-later (as are two files of the research archive). The **transmitter image is therefore GPL-3.0-or-later** as a whole,
-and both images contain Espressif code under Apache-2.0. Details and where the source of a release is: [NOTICE](NOTICE).
+[NoModem](https://github.com/jonathanmuller/NoModem) by Jonathan Muller and are GPL-3.0-or-later (as are two files of the research archive). The **transmitter images (S3 and C3) are therefore GPL-3.0-or-later** as a whole,
+and all images contain Espressif code under Apache-2.0. Details and where the source of a release is: [NOTICE](NOTICE).

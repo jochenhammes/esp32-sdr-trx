@@ -25,7 +25,7 @@ idf.py set-target esp32s3 && idf.py build
 ```
 
 `SHA256SUMS` lists the files as committed. Any bootloader from ESP-IDF v5.5.x or newer works the same way. The image needs the
-application descriptor and the two small flash-mapped segments that the narrowband link adds (see `src/app_desc.c`).
+application descriptor and the two small flash-mapped segments that the narrowband link adds (see `firmware/src/app_desc.c`).
 
 ## Limits
 

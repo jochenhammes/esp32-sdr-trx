@@ -11,7 +11,7 @@ The C3 has the transmit functions of the S3. There is no receiver.
 |---|---|---|
 | RTTY, 45.45 baud | shift 168 Hz measured; all words of a 64-character text decoded from the recording, 3 of 3 runs | works |
 | FM, 1 kHz tone | SINAD 29 dB, 2nd and 3rd harmonic -47 dB or better (`--no-agc --no-preemph`) | 31.8 dB at +-3 kHz |
-| SSB, two tones 700 + 1900 Hz, carrier 0 | unwanted sideband -41 to -49 dB, IM3 -37 to -42 dB, rest of the carrier -32 to -34 dB | 61 to 63 dB, IM3 33 dB |
+| SSB, two tones 700 + 1900 Hz, carrier 0 | unwanted sideband -41 to -49 dB, IM3 -37 to -42 dB, rest of the carrier -32 to -34 dB | 43 to 53 dB, IM3 26 to 40 dB (700 + 1700 Hz, [transmitter guide](../transmitter.md#modes)) |
 | M17 through `-m iq` | every frame ([below](#m17)) | works |
 | I/Q with amplitude, `-m iq --linear` | works ([below](#iq-with-amplitude---linear)) | works |
 | drift correction `--thermal` | with a model of the board ([below](#frequency-drift)) | with a model of the board |
