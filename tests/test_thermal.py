@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-from espdr import cli_tx, thermal, txmodes as tm
+from espdr import cli_tx, thermal, txlink, txmodes as tm
 
 
 def test_the_error_is_zero_at_the_turning_point_and_grows_away_from_it():
@@ -48,6 +48,31 @@ def test_apply_clips_at_the_record_limit():
     rec = tm.pack(np.full(100, tm.MAX_Q4), np.full(100, 90, dtype=np.uint32))
     out = thermal.Thermal(42.0, 40000, 2350e6, dict(thermal.DEFAULT, k=1e6)).apply(rec)
     assert (out & 0xFFFF).astype(np.uint16).view(np.int16).max() <= tm.MAX_Q4
+
+
+def test_the_correction_s_start_can_go_into_the_lo():
+    lo, _ = txlink.choose_lo(2350e6)
+    c = thermal.Thermal(60.0, 40000, 2350e6, dict(thermal.C3_DEFAULT))
+    want = float(c.correction_hz(1)[0])
+    lo2, moved = txlink.shift_lo(lo, want)
+    assert txlink.lo_word(lo2) - txlink.lo_word(lo) == round(moved / txlink.PLL_STEP_HZ)
+    assert abs(moved - want) <= txlink.PLL_STEP_HZ / 2
+    c.offset_hz = moved
+    assert abs(c.correction_hz(1)[0]) <= txlink.PLL_STEP_HZ / 2
+
+
+def test_the_lo_keeps_its_room_for_the_records():
+    for hz in (-200e3, -30e3, 30e3, 200e3):
+        for f in (2320e6, 2350e6, 2400e6, 2449e6):
+            lo, _ = txlink.choose_lo(f)
+            lo2, moved = txlink.shift_lo(lo, hz)
+            assert txlink.TX_LOW_MARGIN <= txlink.lo_word(lo2) & 0xFF <= 255 - txlink.TX_LOW_MARGIN
+            assert moved * hz >= 0 and abs(moved) <= abs(hz) + txlink.PLL_STEP_HZ / 2
+
+
+def test_the_lo_stays_inside_the_band():
+    assert txlink.shift_lo(int(txlink.TX_MIN_HZ), -5000.0) == (int(txlink.TX_MIN_HZ), 0.0)
+    assert txlink.shift_lo(int(txlink.TX_MAX_HZ), 5000.0) == (int(txlink.TX_MAX_HZ), 0.0)
 
 
 def test_the_model_can_be_loaded_from_a_file(tmp_path):

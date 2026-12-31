@@ -293,6 +293,12 @@ def _transmit(args, out, mod, session, lo_hz, stop, interrupted, blocks, live, s
     """One transmission: configure and begin the chip, feed it, report. Returns (the chip's summary, ended by the user)."""
     import numpy as np
     correct = _thermal(args, session, out)
+    if correct and getattr(args, "c3_mac", None):
+        # The records' frequency field ends at +-19.2 kHz, and an SSB signal needs all of it for the jumps at the envelope's nulls: a
+        # correction of some kHz in the records cuts them off on one side (intermodulation). So the middle of what it will be in the first
+        # 90 s goes into the LO, and the records carry only what is left.
+        ahead = correct.correction_hz(int(correct.rate * 90))
+        lo_hz, correct.offset_hz = txlink.shift_lo(lo_hz, float(ahead.max() + ahead.min()) / 2)
     drift_hz = args.drift if args.drift is not None else 0 if getattr(args, "c3_mac", None) else 210
     session.configure(lo_hz, args.update_rate, drift_hz=drift_hz, limit_s=3600)
     session.begin(expect_word=txlink.lo_word(lo_hz))
