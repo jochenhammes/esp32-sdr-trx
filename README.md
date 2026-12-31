@@ -22,7 +22,7 @@ document. This project uses both, on a plain dev board with a USB cable and no F
 | **ESP32-S3** with two USB ports | yes | FM, SSB, RTTY, IQ (also `--linear`), thermal drift correction | in the releases, loaded into RAM by the tools |
 | **ESP32-C3** (tested: C3 Super Mini) | **no** | FM, SSB, RTTY, IQ (also `--linear`), experimental; drift correction only with a model of the board | written into the C3's **flash** by `espdr-tx` ([firmware-c3](firmware-c3/README.md)) |
 
-The ESP32-C3 is not in a release yet: its firmware is in the package from the next release on; until then take tools and firmware from the source.
+The ESP32-C3's firmware is in the releases from `v1.0.0-rc5` on.
 `espdr-tx` finds a C3 on its one USB cable and writes the firmware into its flash, replacing what was there; if `esptool` is missing, it downloads it
 on first use. The C3's transmitter is weaker than that of the S3 (more frequency drift, less suppression of the unwanted sideband); the measurements
 are in [docs/research/C3-TX.md](docs/research/C3-TX.md). Everything below is about the ESP32-S3 unless it says otherwise.

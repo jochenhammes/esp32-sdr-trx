@@ -18,7 +18,7 @@ usage: espdr-tx [-h] [-V] [-f MHZ] [-m {fm,usb,lsb,rtty,iq}] [-i SOURCE] [--test
                 [--bridge-port DEVICE] [--no-load] [--reload] [--native] [--image FILE]
                 [--restore] [--selftest]
 
-espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 board on the 13 cm band.
+espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 or ESP32-C3 board on the 13 cm band.
 
 options:
   -h, --help            show this help message and exit
@@ -114,6 +114,7 @@ session:
   --thermal-model FILE  JSON file with the thermal model's numbers of this board (see
                         espdr.thermal.DEFAULT and scripts/drift/fit_thermal.py); without it
                         'sensor' and 'nominal' use the built-in numbers of the first tested board
+                        (of an S3 or of a C3)
   --drift HZ            thermal frequency drift to cancel at switch-on, measured on one S3 board
                         (default 210, on an ESP32-C3 0; 0 = off)
   --dry-run             show the settings and send nothing (the board is not touched)
@@ -148,4 +149,8 @@ examples:
 The first time, add --accept-licence (the notice you accept is printed). The transmitter firmware is loaded into the board's RAM
 automatically when it is not running (this needs the board's UART USB port as well; --no-load forbids it). A reset, or
 `--restore`, brings back the receiver from the flash.
+
+An ESP32-C3 needs one USB cable only. Its firmware lives in its flash: the tool writes it there when it finds a C3 without it or with an
+older one (--reload writes it again, --no-load forbids it). Writing replaces whatever the C3's flash held.
+esptool is downloaded the first time it is needed, if it is not installed.
 ```

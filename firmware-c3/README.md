@@ -4,7 +4,7 @@ FM, SSB, RTTY and I/Q (also with amplitude, `-m iq --linear`) on an ESP32-C3 boa
 [the transmitter guide](../docs/transmitter.md) first, and [docs/research/C3-TX.md](../docs/research/C3-TX.md) for what was measured
 (in particular the frequency drift, and the model file that corrects part of it).
 
-A package with the image (from the next release on) needs nothing to be built: `espdr-tx` finds the C3 and writes the image into its **flash**,
+A package with the image (a release from `v1.0.0-rc5` on) needs nothing to be built: `espdr-tx` finds the C3 and writes the image into its **flash**,
 replacing what was there, and again when the board carries an older version or with `--reload`. If there is no `esptool` on the computer, it is
 downloaded on first use into the user's data directory (`~/.local/share/espdr`; this needs a network once). With an S3 plugged in as well, name the
 board with `--port`.
