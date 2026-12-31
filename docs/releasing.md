@@ -2,10 +2,10 @@
 
 A release is a git tag `vX.Y.Z` on `main`. The `Release` workflow (`.github/workflows/release.yml`) then
 
-1. builds the receiver and the transmitter image in the `espressif/idf:v5.5.5` container (`make -C firmware images`),
+1. builds the receiver and the transmitter image of the S3 and the C3's image in the `espressif/idf:v5.5.5` container (`make -C firmware images`),
 2. builds the wheel with the images inside (`src/espdr/images/`), the version taken from the tag,
 3. installs the wheel into a clean environment and runs both commands' self-tests,
-4. publishes the wheel, the two images, the licence files (`NOTICE`, `LICENSE`, `LICENSES/*`) and `SHA256SUMS` on the release page with generated
+4. publishes the wheel, the three images, the licence files (`NOTICE`, `LICENSE`, `LICENSES/*`) and `SHA256SUMS` on the release page with generated
    release notes.
 
 Before tagging:
