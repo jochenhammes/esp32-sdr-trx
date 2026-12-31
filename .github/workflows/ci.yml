@@ -43,7 +43,7 @@ jobs:
             xtensa-esp32s3-elf-objdump -h firmware/build-$d/iq-source.elf > sections-$d.txt
             grep -qE "\.flash\.rodata .* 3c000020 " sections-$d.txt && grep -qE "\.flash\.text .* 42000020 " sections-$d.txt
           done
-      - name: Build the ESP32-C3 transmitter (one merged image: bootloader, partition table, application)
+      - name: Build the ESP32-C3 transmitter (one merged image of bootloader, partition table and application)
         run: |
           . "$IDF_PATH/export.sh"
           idf.py -C firmware-c3 build
