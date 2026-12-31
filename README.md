@@ -6,7 +6,8 @@
 transmitter.*
 
 Every ESP32-S3 has a 2.4 GHz Wi-Fi radio, and somewhere inside it is an I/Q stream and a test-tone generator that Espressif does not
-document. This project uses both, on a plain dev board with no FPGA:
+document. This project uses both, on a plain dev board with no FPGA. (The figures below are the ESP32-S3's; the first ESP32 and the ESP32-C3 do
+less, see [what you need](#1-what-you-need).)
 
 * **Receive** (`espdr-rx`): 1.84 to 2.79 GHz, 250 or 333 ksps of 8-bit I/Q. The chip decimates its 16 Msps ADC stream itself; a bridge makes it an
   `rtl_tcp` server, so **SDR++**, GNU Radio and anything else that speaks `rtl_tcp` can use it.
@@ -46,7 +47,7 @@ The script installs into an environment of its own, puts the commands `espdr-rx`
 udev rule (say yes: it keeps ModemManager away from the board). There is nothing to build: the firmware is in the package. Other ways to install,
 and how to remove it: [docs/install.md](docs/install.md).
 
-### 3. Receive (ESP32-S3)
+### 3. Receive (ESP32-S3; ESP32: step 6)
 
 Connect **both** USB cables, then:
 
@@ -92,10 +93,10 @@ How well it does: [docs/research/ESP32.md](docs/research/ESP32.md).
 | Symptom | Fix |
 |---|---|
 | `espdr-rx: command not found` | `~/.local/bin` is not in your `PATH`: log out and in again, or call `~/.local/bin/espdr-rx` |
-| `Permission denied` on `/dev/ttyACM...` | join the `dialout` group (step 2) and log in again |
+| `Permission denied` on `/dev/ttyACM...` or `/dev/ttyUSB...` | join the `dialout` group (step 2) and log in again |
 | `no USB-UART bridge found` | S3: connect the second USB port too |
 | `no native USB port (303a:1001) ...` | connect the board's native USB port |
-| several boards attached | name the port: `--port` (native) and, for the S3, `--bridge-port` (UART bridge) |
+| several boards attached | name the port: `--port` (S3 and C3: the native one; ESP32: its only one) and, for the S3, `--bridge-port` (UART bridge) |
 
 More symptoms: [receiver](docs/receiver.md#troubleshooting) and [transmitter](docs/transmitter.md#troubleshooting) troubleshooting.
 
@@ -110,7 +111,8 @@ More symptoms: [receiver](docs/receiver.md#troubleshooting) and [transmitter](do
 | Sources | the Wi-Fi front end | WAV file, `-` (pipe), sound card; RTTY: text or text file |
 | Status | stable, one board tested | experimental, one board tested (thermal correction: two) |
 
-The ESP32-C3 has the same transmit modes; its firmware is in the releases from `v1.0.0-rc5` on.
+The ESP32-C3 has the same transmit modes; its firmware is in the releases from `v1.0.0-rc5` on. The first ESP32 has them too and receives narrow;
+its firmware is in the releases from `v1.1.0` on.
 
 ## Temperature correction for the transmitter (`--thermal`)
 

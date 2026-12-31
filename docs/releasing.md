@@ -22,5 +22,6 @@ come with the source of exactly its build: the release page of a tag does that w
 uncommitted or unpushed source, and keep the tag as long as its binaries are offered. The ESP-IDF version named in `NOTICE` and the release
 notes must be the one of the workflow's container.
 
-Version numbers: `v1.0.0-rc1` for the first release candidate, `v1.0.0` when it has been tested by someone other than the author on another board.
+Version numbers: `vX.Y.Z`; a tag with a suffix such as `-rc1` becomes a pre-release. `v1.0.0-rc1` to `-rc5` were the candidates, `v1.1.0` is the first
+full release. It was tested on the author's boards only.
 The `rx`/`tx` images are built from the same tag as the tools; the tools check what runs on the board (`CTL_INFO`) and load the matching image.
