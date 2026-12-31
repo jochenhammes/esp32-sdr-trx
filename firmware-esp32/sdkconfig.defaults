@@ -1,0 +1,20 @@
+# Loaded into RAM by the ROM loader (espdr-tx does it): the board's flash is not touched. No Wi-Fi: only the PHY is started.
+CONFIG_IDF_TARGET="esp32"
+CONFIG_APP_BUILD_TYPE_RAM=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# the ROM loader fills 128 KiB of instruction RAM and no more: optimise for size (the record loop is compiled with -O3, tx.c)
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y
+CONFIG_LIBC_NEWLIB_NANO_FORMAT=y
+CONFIG_NEWLIB_NANO_FORMAT=y
+CONFIG_FREERTOS_UNICORE=y
+# UART0 carries the binary protocol: no console and no log output on it
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y
+# a session runs with interrupts off for minutes
+CONFIG_ESP_INT_WDT=n
+CONFIG_ESP_TASK_WDT_EN=n
+CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
+# the PHY's periodic PLL tracking would retune under our feet
+CONFIG_ESP_PHY_DEBUG=y
+CONFIG_ESP_PHY_DISABLE_PLL_TRACK=y

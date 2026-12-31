@@ -31,9 +31,29 @@ GAIN_CURVE_C3 = [(127, 0.00), (124, 0.99), (121, 1.73), (118, 2.49), (115, 3.09)
                  (79, 12.25), (76, 13.06), (73, 13.78), (70, 14.53), (67, 15.25), (64, 16.31)]
 
 
-def use_gain_curve(curve=GAIN_CURVE):
-    """Selects the board's gain curve for the modulators made from now on."""
-    global _CODES, _DB, RANGE_DB
+# The same for the first ESP32 (firmware-esp32), every code, measured with a PlutoSDR on one board: 16 dB of range.
+GAIN_CURVE_ESP32 = [(127, 0.00), (126, 0.64), (125, 0.64), (124, 1.26), (123, 1.26), (122, 1.85),
+                    (121, 1.89), (120, 1.89), (119, 2.46), (118, 2.46), (117, 2.97), (116, 2.97),
+                    (115, 3.48), (114, 3.50), (113, 3.94), (112, 4.41), (111, 4.41), (110, 4.82),
+                    (109, 4.82), (108, 5.20), (107, 5.58), (106, 5.58), (105, 5.92), (104, 6.36),
+                    (103, 6.36), (102, 6.74), (101, 7.07), (100, 7.34), (99, 7.61), (98, 7.92),
+                    (97, 7.94), (96, 8.20), (95, 8.45), (94, 8.47), (93, 8.82), (92, 9.12),
+                    (91, 9.36), (90, 9.57), (89, 9.80), (88, 10.26), (87, 10.43), (86, 10.75),
+                    (85, 10.94), (84, 11.13), (83, 11.48), (82, 11.68), (81, 12.03), (80, 12.23),
+                    (79, 12.40), (78, 12.70), (77, 12.85), (76, 12.98), (75, 13.28), (74, 13.62),
+                    (73, 13.76), (72, 13.99), (71, 14.26), (70, 14.52), (69, 14.76), (68, 14.98),
+                    (67, 15.19), (66, 15.28), (65, 15.51), (64, 15.82)]
+# Its carrier phase also follows the transmit power: part at once, part with a short lag. (degrees at full power for the first,
+# degrees at full power for the second, its time constant in seconds). The SSB modulator takes that out of the frequency; on the
+# S3 and the C3 it does not. Fitted to random level steps on one board and trimmed on two tones: IM3 goes from -20 dB to below -40 dB.
+PHASE_MODEL_ESP32 = (23.0, -87.0, 300e-6)
+
+
+def use_gain_curve(curve=GAIN_CURVE, phase=None):
+    """Selects the board's gain curve for the modulators made from now on; `phase` is its PHASE_MODEL where the carrier's phase
+    depends on the power."""
+    global _CODES, _DB, RANGE_DB, _PHASE
+    _PHASE = phase
     _CODES = np.array([c for c, _ in curve][::-1], dtype=float)     # 64 .. 127
     _DB = np.array([d for _, d in curve][::-1], dtype=float)        # strongest .. 0
     RANGE_DB = float(_DB[0])
@@ -60,6 +80,34 @@ def codes_for_levels(level, peak):
     db = db_of_code(peak) + 20 * np.log10(np.maximum(level, 1e-6))
     codes = np.interp(db, _DB[::-1], _CODES[::-1])         # inverse of the curve; below the curve's end it stays at 127
     return np.clip(np.rint(codes), peak, GAIN_WEAKEST).astype(np.uint32)
+
+
+class PhaseTurn:
+    """The phase in radians that the chip adds, record by record, to what the frequencies say (see PHASE_MODEL_ESP32)."""
+
+    def __init__(self, rate, code):
+        self.model = _PHASE
+        if self.model is None:
+            return
+        self.pole = float(np.exp(-1.0 / (rate * self.model[2])))
+        self.lagged = self._power(np.array([code]))[0]
+        self.last = np.radians(self.model[0] + self.model[1]) * self.lagged
+
+    @staticmethod
+    def _power(codes):
+        return 10.0 ** ((db_of_code(codes) - RANGE_DB) / 10.0)   # 1.0 at the strongest code
+
+    def steps(self, codes):
+        """By how much the added phase grows at each record (zeros for a chip that adds none worth taking out)."""
+        if self.model is None or not len(codes):
+            return np.zeros(len(codes))
+        import scipy.signal as sig
+        p = self._power(codes)
+        lagged, _ = sig.lfilter([1.0 - self.pole], [1.0, -self.pole], p, zi=[self.pole * self.lagged])
+        turn = np.radians(self.model[0]) * p + np.radians(self.model[1]) * lagged
+        out = np.diff(turn, prepend=self.last)
+        self.lagged, self.last = lagged[-1], turn[-1]
+        return out
 
 
 def pack(q4, codes, end=False):
@@ -157,6 +205,7 @@ class SsbModulator:
         self.up = dsp.Resampler(AUDIO_RATE, rate)
         self.z_prev = carrier + 0j
         self.a_tail = np.full(4, carrier)
+        self.turn = PhaseTurn(rate, codes_for_levels(np.array([carrier]), self.peak)[0])
         self.latency_s = (self.front.delay + self.analytic.delay) / AUDIO_RATE + self.up.latency / rate
 
     def process(self, audio):
@@ -170,8 +219,6 @@ class SsbModulator:
             return np.zeros(0, dtype=np.uint32)
         env = np.minimum(np.abs(z), 1.0)
         prev = np.concatenate([[self.z_prev], z[:-1]])
-        f = np.angle(z * np.conj(prev)) * self.rate / (2 * np.pi)       # instantaneous frequency in Hz
-        self.z_prev = z[-1]
         # the gain path later by `delay` updates (linear interpolation for a fraction)
         n = int(np.floor(self.delay))
         frac = self.delay - n
@@ -179,7 +226,11 @@ class SsbModulator:
         base = len(self.a_tail)
         a = (1 - frac) * hist[base - n: base - n + len(env)] + frac * hist[base - n - 1: base - n - 1 + len(env)]
         self.a_tail = hist[len(hist) - len(self.a_tail):]
-        return pack(f / Q4_HZ, codes_for_levels(a, self.peak))
+        codes = codes_for_levels(a, self.peak)
+        # what the chip will turn the carrier by at these levels is taken out of the frequency beforehand
+        f = (np.angle(z * np.conj(prev)) - self.turn.steps(codes)) * self.rate / (2 * np.pi)  # instantaneous frequency in Hz
+        self.z_prev = z[-1]
+        return pack(f / Q4_HZ, codes)
 
     def trim(self, ppm):
         self.up.trim = ppm

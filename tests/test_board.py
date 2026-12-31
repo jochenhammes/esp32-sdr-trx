@@ -31,6 +31,7 @@ def test_ensure_loads_when_another_firmware_runs(monkeypatch):
 
 def test_ensure_with_no_load_explains_what_is_wrong(monkeypatch):
     monkeypatch.setattr(board, "native_ports", lambda: ["/dev/ttyACM1"])
+    monkeypatch.setattr(board, "bridge_ports", lambda: [])          # not the boards plugged into this computer
     monkeypatch.setattr(board, "probe", lambda port, timeout=1.5: 1)
     with pytest.raises(board.BoardError, match="receiver firmware is running, not the transmitter"):
         board.ensure(board.TX, load="never")

@@ -298,7 +298,8 @@ def find_port():
     return found[0]
 
 
-def open_link(port):
+def open_link(port, baud=115200):
+    """`baud` matters on a USB-UART bridge only (the first ESP32); a native USB port ignores it."""
     import serial
     if port == "auto":
         port = find_port()
@@ -306,7 +307,7 @@ def open_link(port):
     # into the ROM loader, so clearing the lines one after the other (DTR first) kills the
     # firmware. The kernel and pyserial both open with both asserted, which is harmless; closing
     # drops both at once.
-    return Link(serial.Serial(port, 115200, timeout=0.05))
+    return Link(serial.Serial(port, baud, timeout=0.05))
 
 
 def check_firmware(link):
