@@ -14,6 +14,7 @@ that is not in `main`, look in [archive/](archive/README.md) or at that tag.
 | **Carrier drift** | partly corrected in the product (`--thermal`) | [FREQUENCY-DRIFT.md](FREQUENCY-DRIFT.md): against the chip temperature, with the series `drift-*.json` |
 | **Polar transmitter** (FM, SSB, RTTY) | in the product | [TX-RESEARCH.md](TX-RESEARCH.md) |
 | **ESP32-C3** transmitter | in the product, experimental | [C3-TX.md](C3-TX.md) |
+| **ESP32** (the first one): transmitter and receiver | in the product, experimental | [ESP32.md](ESP32.md) |
 | **M17** and constant-envelope IQ | in the product (`-m iq`) | [PLAN-M17.md](PLAN-M17.md) |
 | **Registers** of the PHY libraries | static analysis, inferred | [REGISTER-MAP.md](REGISTER-MAP.md) |
 

@@ -6,6 +6,9 @@ the chip into its ROM loader through it, no button needed. The firmware then tal
 
 S3 images run from RAM and nothing is written to the flash unless `flash_receiver()` is used; a reset brings back whatever the flash holds.
 
+The first ESP32 has no native USB: one image holds its transmitter and receiver, and everything goes over its USB-UART bridge. It is
+loaded into RAM like the S3's.
+
 An ESP32-C3 (native USB only, transmitter only) is different: its firmware lives in its flash. `ensure()` writes it there when it finds a C3
 without it or with an older one.
 
@@ -30,7 +33,8 @@ NATIVE = (0x303A, 0x1001)
 CTL_BUILD_NARROWBAND, CTL_BUILD_TX, CTL_BUILD_TX_IQ, CTL_BUILD_C3 = 1, 2, 4, 8   # CTL_INFO argument 3 (firmware/protocol/control.h)
 CTL_BUILD_ESP32 = 16    # the first ESP32: it has no native USB, the firmware speaks on its UART behind the bridge
 ESP32_BAUD = 2_000_000  # of that firmware (firmware-esp32/main/tx.c)
-ESP32_REVISION = 1      # of the ESP32 firmware that this package carries (CTL_INFO argument 4)
+ESP32_RX_BAUD = 1_500_000  # while receiving: at 2 Mbaud the CH340 loses a byte now and then on the way to the host
+ESP32_REVISION = 2      # of the ESP32 firmware that this package carries (CTL_INFO argument 4)
 C3_REVISION = 2     # of the ESP32-C3 firmware that this package carries (CTL_INFO argument 4; firmware-c3/main/tx.c)
 ESPTOOL_SPEC = "esptool>=5,<6"      # what is downloaded if there is no esptool
 last_flags = 0      # build flags of the firmware that ensure() found (0: unknown)
@@ -109,7 +113,7 @@ def image_path(kind, override=None):
         return p
     here = Path(__file__).resolve().parent
     if kind == "esp32":
-        candidates = [here / "images" / "esp32.bin", here.parents[1] / "firmware-esp32" / "build" / "espdr_esp32_tx.bin"]
+        candidates = [here / "images" / "esp32.bin", here.parents[1] / "firmware-esp32" / "build" / "espdr_esp32.bin"]
     else:
         candidates = [here / "images" / f"{kind}.bin", here.parents[1] / "firmware" / f"build-{kind}" / "iq-source.bin"]
     for p in candidates:
@@ -303,23 +307,57 @@ def esp32_revision(port):
             pass
 
 
+def _esp32_set_baud(link, baud):
+    """Moves the link and the firmware behind it to `baud`."""
+    link.command(nb.CTL_SET_BAUD, baud // 100)
+    time.sleep(0.01)                                    # the firmware changes its rate after the reply has left
+    link.ser.baudrate = baud
+    link.ser.reset_input_buffer()
+
+
+def _esp32_probe(port):
+    """probe() for a first ESP32. A receiver that was in use last is still at ESP32_RX_BAUD: it is brought back."""
+    flags = probe(port, timeout=0.5, baud=ESP32_BAUD)
+    if flags is not None or probe(port, timeout=0.5, baud=ESP32_RX_BAUD) is None:
+        return flags
+    link = nb.open_link(port, ESP32_RX_BAUD)
+    try:
+        _esp32_set_baud(link, ESP32_BAUD)
+    finally:
+        link.ser.close()
+    return probe(port, timeout=0.5, baud=ESP32_BAUD)
+
+
+def open_esp32_receiver(port):
+    """A link to the receiver of a first ESP32, at the rate it receives with."""
+    if probe(port, timeout=0.5, baud=ESP32_RX_BAUD) is not None:
+        return nb.open_link(port, ESP32_RX_BAUD)        # still there from before
+    link = nb.open_link(port, ESP32_BAUD)
+    try:
+        _esp32_set_baud(link, ESP32_RX_BAUD)
+    except nb.ProtocolError:
+        link.ser.close()
+        raise
+    return link
+
+
 def ensure_esp32(kind, port, load="auto", image=None, log=print, need=0):
     """As ensure(), for a first ESP32 behind the bridge `port`: returns the running firmware's build flags, or None if the chip there
     is none (an S3 without its native port connected) or, with load="never", cannot be told."""
-    flags = probe(port, timeout=0.5, baud=ESP32_BAUD)
+    flags = _esp32_probe(port)
     running = flags is not None and bool(flags & CTL_BUILD_ESP32)
     if not running:
         # finding out what chip it is resets the board, which --no-load does not allow
         if load == "never" or not is_classic_esp32(detect_chip(port)):
             return None
-    if kind != TX:
-        raise BoardError(f"{port} is an ESP32 (the first one); it can only transmit (espdr-tx)")
     if running and load != "always" and (load == "never" or esp32_revision(port) >= ESP32_REVISION):
+        if kind == RX and not flags & CTL_BUILD_NARROWBAND:
+            raise BoardError("the firmware running on the ESP32 is too old to receive; run without --no-load to replace it")
         if flags & need != need:
             raise BoardError("the ESP32 transmitter cannot do this (no I/Q sessions, --linear)")
         return flags
     path = image_path("esp32", image)
-    log(f"loading the transmitter firmware into the ESP32's RAM through {port} (about 3 s); its flash is not touched ...")
+    log(f"loading the firmware into the ESP32's RAM through {port} (about 3 s); its flash is not touched ...")
     _esptool(["--port", port, "--baud", "921600", "--before", "default-reset", "--after", "no-reset", "--no-stub", "load-ram", str(path)],
              "loading the image", chip="esp32")
     flags = probe(port, timeout=4.0, baud=ESP32_BAUD)

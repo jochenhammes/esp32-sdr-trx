@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: 0BSD
- * ESP32 transmitter: the protocol of the ESP32-S3 transmitter (firmware/protocol/control.h and transmit.h) on UART0. */
+ * ESP32 transmitter and receiver: the protocols of the ESP32-S3's (firmware/protocol/control.h, transmit.h and narrowband.h) on UART0.
+ * The receiver is in rx.h. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -22,9 +23,10 @@
 #include "transmit.h"
 
 #define CPU_HZ 240000000u
-#define ESP32_REVISION 1u /* of this firmware (CTL_INFO argument 4) */
+#define ESP32_REVISION 2u /* of this firmware (CTL_INFO argument 4) */
 #define BAUD 2000000u
-#define CTL_BUILD_FLAGS (CTL_BUILD_TX | CTL_BUILD_ESP32)
+#define RX_BAUD 1500000u /* while receiving: at 2 Mbaud a CH340 loses bytes on the way to the host */
+#define CTL_BUILD_FLAGS (CTL_BUILD_TX | CTL_BUILD_NARROWBAND | CTL_BUILD_ESP32)
 #define RING_RECORDS 16384u /* 64 KiB; the host keeps at most about 8000 in it */
 #define WATCHDOG_CYCLES (CPU_HZ / 2u)
 #define CARRIER_LEAD_US 20000u
@@ -291,6 +293,10 @@ static uint8_t tx_begin(uint32_t *value)
     return CTL_OK;
 }
 
+#include "rx.h"
+
+static uint32_t baud_wanted; /* a new rate, set once the reply has left */
+
 #ifdef ESP32_PROBE
 #include "probe.h"
 #endif
@@ -307,6 +313,11 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
         esp_read_mac(mac, ESP_MAC_WIFI_STA);
         *value = arg == 0 ? CTL_ESP_FIRMWARE_ID : arg == 1 ? load_le(mac, 4) : arg == 2 ? load_le(mac + 4, 2)
                  : arg == 3 ? CTL_BUILD_FLAGS : ESP32_REVISION;
+        return CTL_OK;
+    case CTL_SET_BAUD:
+        if (arg != BAUD / 100u && arg != RX_BAUD / 100u)
+            return CTL_BAD_ARGUMENT;
+        baud_wanted = arg * 100u;
         return CTL_OK;
     case CTL_SAFE:
     case ESP_STOP:
@@ -335,12 +346,14 @@ static uint8_t execute(uint8_t op, uint32_t arg, uint32_t *value)
         session_wanted = status == CTL_OK ? tx_run : 0;
         return status;
     }
-    default:
+    default: {
+        uint8_t status = rx_execute(op, arg, value);
 #ifdef ESP32_PROBE
-        return probe_execute(op, arg, value);
-#else
-        return CTL_UNKNOWN_OP;
+        if (status == CTL_UNKNOWN_OP)
+            status = probe_execute(op, arg, value);
 #endif
+        return status;
+    }
     }
 }
 
@@ -389,16 +402,20 @@ void app_main(void)
         uint16_t arg = (uint16_t)load_le(request + 2, 2);
         uint16_t sequence = (uint16_t)load_le(request + 4, 2);
         uint32_t value = 0;
+        if (op == ESP_RUN) { /* answered when the run is over */
+            value = rx_run((uint32_t)arg_high << 16 | arg);
+            arg_high = 0;
+            reply(op, value ? CTL_RUN_FAILED : CTL_OK, sequence, value);
+            continue;
+        }
         uint8_t status = execute(op, (uint32_t)arg_high << 16 | arg, &value);
         arg_high = op == ESP_ARG_HIGH ? arg : 0;
         reply(op, status, sequence, value);
-#ifdef ESP32_PROBE
         if (baud_wanted) {
             esp_rom_delay_us(2000); /* the reply leaves at the old rate */
             uart_ll_set_baudrate(&UART0, baud_wanted, 80000000u);
             baud_wanted = 0;
         }
-#endif
         if (session_wanted) {
             uint32_t summary = session_wanted();
             session_wanted = 0;

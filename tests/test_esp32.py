@@ -34,8 +34,8 @@ def test_running_firmware_is_used_as_it_is(monkeypatch, one_bridge):
     monkeypatch.setattr(board, "esp32_revision", lambda port: board.ESP32_REVISION)
     monkeypatch.setattr(board, "detect_chip", lambda port: pytest.fail("this would reset the board"))
     assert board.ensure(board.TX) == "/dev/ttyUSB0" and board.last_flags & board.CTL_BUILD_ESP32
-    with pytest.raises(board.BoardError, match="only transmit"):
-        board.ensure(board.RX)
+    with pytest.raises(board.BoardError, match="too old to receive"):
+        board.ensure(board.RX, load="never")
     with pytest.raises(board.BoardError, match="--linear"):
         board.ensure(board.TX, need=board.CTL_BUILD_TX_IQ)
 
@@ -100,3 +100,27 @@ def test_the_ssb_frequency_takes_out_what_the_chip_adds():
     # The frequency field is rounded, which with a repeating signal adds up to a fraction of a hertz: take a straight line out.
     n = np.arange(len(difference))
     assert np.std(difference - np.polyval(np.polyfit(n, difference, 1), n)) < np.radians(3)
+
+
+def test_the_same_firmware_receives(monkeypatch, one_bridge):
+    flags = board.CTL_BUILD_TX | board.CTL_BUILD_NARROWBAND | board.CTL_BUILD_ESP32
+    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5, baud=None: flags)
+    monkeypatch.setattr(board, "esp32_revision", lambda port: board.ESP32_REVISION)
+    monkeypatch.setattr(board, "detect_chip", lambda port: pytest.fail("this would reset the board"))
+    assert board.ensure(board.RX) == "/dev/ttyUSB0" and board.ensure(board.TX) == "/dev/ttyUSB0"
+
+
+def test_a_receiver_left_at_its_rate_is_brought_back(monkeypatch):
+    rates, at = [], {"baud": board.ESP32_RX_BAUD}
+
+    class Ser:
+        def close(self):
+            pass
+
+    class Link:
+        ser = Ser()
+
+    monkeypatch.setattr(board, "probe", lambda port, timeout=1.5, baud=None: 16 if baud == at["baud"] else None)
+    monkeypatch.setattr(board.nb, "open_link", lambda port, baud: Link())
+    monkeypatch.setattr(board, "_esp32_set_baud", lambda link, baud: (rates.append(baud), at.update(baud=baud)))
+    assert board._esp32_probe("/dev/ttyUSB0") == 16 and rates == [board.ESP32_BAUD]

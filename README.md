@@ -1,4 +1,4 @@
-# esp32-sdr-trx: a software-defined transceiver from one ESP32 board (ESP32-S3; ESP32-C3 transmit only)
+# esp32-sdr-trx: a software-defined transceiver from one ESP32 board (ESP32-S3; the first ESP32 and the ESP32-C3 with less)
 
 ![SDR++ receiving the ESP32-S3's own single-sideband voice transmission, recorded with a HackRF](docs/images/esp32-SSB-transmit.png)
 
@@ -24,6 +24,7 @@ document. This project uses both, on a plain dev board with no FPGA:
   | Board | Receive | Transmit | Cables |
   |---|---|---|---|
   | **ESP32-S3** with **two** USB ports | yes | yes | two (the second port, a USB-UART bridge, loads the firmware) |
+  | **ESP32**, the first one (tested: D0WD-V3 with a CH340) | yes, narrow: ±22 kHz | yes, experimental | one |
   | **ESP32-C3** (tested: C3 Super Mini) | **no** | yes, experimental | one |
 
 * Linux with Python 3.10 or newer (Windows and macOS are untested).
@@ -56,7 +57,7 @@ espdr-rx                    # loads the receiver into the board's RAM (about 8 s
 In SDR++ choose the source **RTL-TCP**, host `127.0.0.1`, port `1234`, and press play (1.84 to 2.79 GHz; about 200 kHz wide). Stop `espdr-rx` with
 Ctrl-C. If signals appear a few kHz off, correct the board's crystal: `espdr-rx --ppm 5.5`. More: [receiver guide](docs/receiver.md).
 
-### 4. Transmit (ESP32-S3 and ESP32-C3)
+### 4. Transmit (all three)
 
 ```sh
 espdr-tx --accept-licence -f 2350 --test-tone 1000 --duration 5    # first test; --accept-licence is needed only once
@@ -78,6 +79,13 @@ The tools switch the S3 between receiver and transmitter by themselves. Nothing 
 Connect its one cable and use the `espdr-tx` commands of step 4. The first time, the tool **writes the firmware into the C3's flash, replacing what
 was there**. If the computer has no `esptool`, it downloads it (needs the internet once). It does not receive. Its carrier drifts more than the S3's;
 what it does and how well: [docs/research/C3-TX.md](docs/research/C3-TX.md).
+
+### 6. With an ESP32 (the first one)
+
+Connect its one cable and use the `espdr-rx` and `espdr-tx` commands of steps 3 and 4. The tool loads the firmware into the board's RAM (about 3 s);
+**the flash is not touched**, a reset brings back your program. It receives 62.5 ksps (±22 kHz: enough to listen to one FM or SSB signal, not to look
+around), from about 2.17 to 2.72 GHz. It has no `--linear`. With other boards attached, name its port: `--port /dev/ttyUSB0`.
+How well it does: [docs/research/ESP32.md](docs/research/ESP32.md).
 
 ### If something does not work
 
@@ -122,6 +130,7 @@ boards tested. How to measure a model (about 40 minutes and a PlutoSDR), the fig
 | [Transmitter guide](docs/transmitter.md) | **licence and safety**, modes, power, tuning your receiver, sources, measured performance, limits |
 | [espdr-rx](docs/espdr-rx.md), [espdr-tx](docs/espdr-tx.md) | command line reference (also `-h`) |
 | [ESP32-C3](docs/research/C3-TX.md), [its firmware](firmware-c3/README.md) | what the C3 does and how well, how to build it |
+| [ESP32](docs/research/ESP32.md) | what the first ESP32 does and how well, and how it receives |
 | [How it works](docs/internals.md) | the time budget, the decimator, the USB stream, the transmit protocol and polar modulation |
 | [Research notes](docs/research/TX-RESEARCH.md) | how the transmitter was found out, with every measurement |
 | [Research archive](docs/research/README.md) | I/Q playback engine, LoRa, carrier drift: every measurement and the research code |
@@ -135,6 +144,8 @@ Experiments showed that this board can send LoRa in the amateur band; nothing of
 ## Honest limits
 
 * ESP32-C3: transmit only, tested on **one** C3 Super Mini. Its carrier drifts by some 5 kHz within a minute, about 0.6 kHz with a model of the board (longer or warmer transmissions: more); the carrier leak of `--linear` is only 27 to 39 dB down ([measurements](docs/research/C3-TX.md)).
+* The first ESP32: tested on **one** board with a CH340. It receives only 62.5 ksps; its sensitivity is not measured. Its transmitter has no
+  drift correction (about 0.6 kHz in 2 minutes) and no `--linear` ([measurements](docs/research/ESP32.md)).
 * Tested on **one** board (a generic ESP32-S3-WROOM-1 dev board with two USB-C ports), one Linux host, a PlutoSDR and a HackRF as test equipment.
   Windows and macOS are untested. Reports from other boards are welcome (issue template *Board / hardware report*).
 * The transmitter's power is **not calibrated** (an estimate: some microwatts at the antenna of a dev board), its harmonics and spurious

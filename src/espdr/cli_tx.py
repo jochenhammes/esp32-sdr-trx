@@ -1,4 +1,4 @@
-"""espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3 or ESP32-C3 board on the 13 cm band."""
+"""espdr-tx: transmit FM or SSB voice, RTTY, or a constant-envelope IQ signal (M17, FSK, FM) from an ESP32-S3, ESP32-C3 or ESP32 board on the 13 cm band."""
 import argparse
 import queue
 import re
@@ -40,6 +40,8 @@ automatically when it is not running (this needs the board's UART USB port as we
 
 An ESP32-C3 needs one USB cable only. Its firmware lives in its flash: the tool writes it there when it finds a C3 without it or with an
 older one (--reload writes it again, --no-load forbids it). Writing replaces whatever the C3's flash held.
+The first ESP32 needs one USB cable too. Its firmware is loaded into RAM, the flash is not touched (--restore resets it, which starts
+what the flash holds). It has no --linear; --update-rate is 32000 and SSB has its own gain curve by default.
 esptool is downloaded the first time it is needed, if it is not installed.
 """
 
@@ -142,7 +144,7 @@ def build_parser():
     run.add_argument("-q", "--quiet", action="store_true", help="no progress line")
     run.add_argument("-v", "--verbose", action="store_true", help="more detail")
     brd = p.add_argument_group("board")
-    brd.add_argument("--port", metavar="DEVICE", help="the board's native USB port (default: find it)")
+    brd.add_argument("--port", metavar="DEVICE", help="the board's native USB port; a first ESP32's only port (default: find it)")
     brd.add_argument("--bridge-port", metavar="DEVICE", help="the board's USB-UART port, used to load the firmware (default: find it)")
     brd.add_argument("--no-load", action="store_true", help="do not load firmware: fail if the transmitter is not running")
     brd.add_argument("--reload", action="store_true", help="load the transmitter firmware even if it is running")

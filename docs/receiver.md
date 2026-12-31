@@ -1,6 +1,6 @@
 # The receiver: an ESP32-S3 SDR with no FPGA
 
-**ESP32-S3 only.** The ESP32-C3 is supported for transmitting, not for receiving.
+This page is about the **ESP32-S3**. The first ESP32 receives too, narrower: see [below](#the-first-esp32). The ESP32-C3 only transmits.
 
 A 250 or 333 ksps, 2.4 GHz software-defined receiver that needs **one ESP32-S3 board and a USB cable**. The ESP32-S3 samples the I/Q output of its
 own Wi-Fi receiver at 16 Msps, decimates it on the chip, and streams the result over USB. `espdr-rx` makes it look like an `rtl_tcp` server, so
@@ -160,6 +160,19 @@ synthesizer (up to ±190 Hz) digitally.
 | ModemManager sends bytes to the port | Install `udev/70-espdr.rules` (see below). |
 | Port names change (`ttyACM1`, `ttyACM2`, ...) | They depend on plug order. `espdr-rx` and the tools find the right ones by USB id. |
 | SDR++ shows a mirrored spectrum | Use the bridge (it conjugates) or `--convert cf32`; raw files keep the radio's *LO minus RF*. |
+
+## The first ESP32
+
+`espdr-rx` also serves an ESP32 of the first series (one USB cable, through its USB-UART bridge). It loads its firmware into RAM in about 3 s and
+leaves the flash alone. SDR++ is used as above. What is different:
+
+* **62.5 ksps**, flat to ±22 kHz. The bridge interpolates to the rate the client asks for, so SDR++ shows a wide spectrum with only its middle in it.
+  Enough to listen to an FM or SSB signal whose frequency you know.
+* 2.17 to about 2.72 GHz. No `--decim`, `--native` or `--flash`.
+* The gain selector goes from 0 to 72; a client's 0 to 49.6 dB is mapped to 40 to 72, the default is 65.
+* The serial link runs at 1.5 Mbaud while receiving (at 2 Mbaud it loses bytes); the tools handle that.
+
+Measurements and how it works: [research/ESP32.md](research/ESP32.md).
 
 ## Safety and legal
 

@@ -18,7 +18,7 @@
 
 extern void chip_v7_set_chan_nomac(int channel, int width);
 
-static uint32_t probe_addr, baud_wanted;
+static uint32_t probe_addr;
 
 static uint8_t probe_execute(uint8_t op, uint32_t arg, uint32_t *value)
 {

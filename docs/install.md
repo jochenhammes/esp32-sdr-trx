@@ -5,7 +5,8 @@ This page assumes nothing: not a virtual environment, not `pipx`. Linux is the t
 
 ## What you need
 
-This page is about the ESP32-S3. An ESP32-C3 (transmit only) needs one USB cable only and nothing built: install the tools as below and run
+This page is about the ESP32-S3. A first ESP32 needs one USB cable and nothing else: install the tools as below and run `espdr-rx` or `espdr-tx`.
+An ESP32-C3 (transmit only) needs one USB cable only and nothing built: install the tools as below and run
 `espdr-tx`, which writes the firmware into the C3's flash itself (see [firmware-c3](../firmware-c3/README.md)).
 
 The tools need **esptool** (Espressif's flashing tool) to bring the firmware into a board. It is not part of the package: the first time it is

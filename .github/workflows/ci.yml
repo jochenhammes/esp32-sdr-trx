@@ -48,6 +48,10 @@ jobs:
           . "$IDF_PATH/export.sh"
           idf.py -C firmware-c3 build
           idf.py -C firmware-c3 merge-bin -o c3.bin
+      - name: Build the ESP32 image (receiver and transmitter; it is loaded into RAM)
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -C firmware-esp32 build
       - name: The receiver image has no transmit code, the transmitter image has
         run: |
           . "$IDF_PATH/export.sh"
@@ -68,6 +72,7 @@ jobs:
             firmware/build-rx/iq-source.bin
             firmware/build-tx/iq-source.bin
             firmware-c3/build/c3.bin
+            firmware-esp32/build/espdr_esp32.bin
             SHA256SUMS
 
   package:
@@ -89,6 +94,7 @@ jobs:
           cp images/firmware/build-tx/iq-source.bin src/espdr/images/tx.bin
           cp firmware/flash/bootloader.bin firmware/flash/partition-table.bin src/espdr/images/
           cp images/firmware-c3/build/c3.bin src/espdr/images/c3.bin
+          cp images/firmware-esp32/build/espdr_esp32.bin src/espdr/images/esp32.bin
           pip install build
           python -m build --wheel
       - name: Install the wheel into a clean environment and run both commands
@@ -101,7 +107,7 @@ jobs:
           /tmp/clean/bin/espdr-tx --selftest
           /tmp/clean/bin/python - <<'PY'
           from espdr import board
-          for kind in ("rx", "tx"):
+          for kind in ("rx", "tx", "esp32"):
               print(kind, board.image_path(kind))
           print("c3", board.c3_parts())
           PY

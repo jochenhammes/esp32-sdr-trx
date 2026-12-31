@@ -10,7 +10,7 @@ usage: espdr-rx [-h] [-V] [--listen HOST:PORT] [--decim {3,4}] [--ppm PPM] [--ga
                 [--bridge-port DEVICE] [--no-load] [--reload] [--native] [--image FILE] [--flash]
                 [--yes] [-v] [--selftest]
 
-espdr-rx: use an ESP32-S3 board as a receiver for SDR++ and other rtl_tcp programs (1.84 .. 2.79 GHz, 250 or 333 ksps).
+espdr-rx: use an ESP32 board as a receiver for SDR++ and other rtl_tcp programs (ESP32-S3: 1.84 .. 2.79 GHz, 250 or 333 ksps).
 
 options:
   -h, --help            show this help message and exit
@@ -24,13 +24,14 @@ rtl_tcp server:
                         kHz usable
   --ppm PPM             this board's crystal error, positive if it runs fast (a client's ppm
                         setting adds to it)
-  --gain N              gain selector 0..127 until the client sets one (default 60)
-  --gain-min N          selector for a client gain of 0 dB (default 30)
-  --gain-max N          selector for a client gain of 49.6 dB (default 80)
+  --gain N              gain selector 0..127 until the client sets one (default 60; first ESP32:
+                        65, of 0..72)
+  --gain-min N          selector for a client gain of 0 dB (default 30; first ESP32: 40)
+  --gain-max N          selector for a client gain of 49.6 dB (default 80; first ESP32: 72)
   --no-dc-block         keep the radio's DC offset
 
 board:
-  --port DEVICE         the board's native USB port (default: find it)
+  --port DEVICE         the board's native USB port; a first ESP32's only port (default: find it)
   --bridge-port DEVICE  the board's USB-UART port, used to load the firmware (default: find it)
   --no-load             do not load firmware: fail if the receiver is not running
   --reload              load the receiver firmware even if it is running
@@ -50,4 +51,7 @@ examples:
 In SDR++ choose the source "RTL-TCP", host 127.0.0.1, port 1234 and press play. The receiver firmware is loaded into the board's
 RAM when it is not running (this needs the board's UART USB port as well as the native one; --no-load forbids it). Whatever runs
 on the board, a reset brings back what its flash holds.
+
+The first ESP32 receives too, with less: 62.5 ksps (+-22 kHz usable, enough to listen to FM, SSB and other narrow signals), about
+2.17 to 2.72 GHz. One USB port is all it needs; there --port names that port, and --decim, --native and --flash do not apply.
 ```

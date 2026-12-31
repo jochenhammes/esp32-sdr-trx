@@ -26,7 +26,7 @@ import zlib
 
 # --- protocol constants (protocol/control.h, protocol/narrowband.h) -----------------------
 REQ_MAGIC, RESP_MAGIC = 0xB4, 0xB5
-CTL_INFO, CTL_SAFE, CTL_STATUS = 1, 2, 3
+CTL_INFO, CTL_SAFE, CTL_STATUS, CTL_SET_BAUD = 1, 2, 3, 4
 ESP_RUN, ESP_STOP, ESP_ARG_HIGH = 17, 18, 19
 ESP_SET_LO, ESP_SET_RATE, ESP_SET_WIDTH, ESP_SET_GAIN = 20, 21, 22, 24
 ESP_RATE_16M = 1
@@ -59,7 +59,7 @@ class CommandError(ProtocolError):
         self.op, self.arg, self.status = op, arg, status
         hint = ""
         if op == ESP_SET_LO:
-            hint = (" (the frequency is outside 1841.666667-2790 MHz)" if status == 2 else
+            hint = (" (the frequency is outside the chip's tuning range)" if status == 2 else
                     " (the PLL did not lock there: the edges of the range, and a gap near 2210 MHz, depend on the board)")
         super().__init__(f"op {op} arg {arg}: status {status}{hint}")
 

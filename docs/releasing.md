@@ -2,11 +2,11 @@
 
 A release is a git tag `vX.Y.Z` on `main`. The `Release` workflow (`.github/workflows/release.yml`) then
 
-1. builds the S3's receiver and transmitter image (`make -C firmware images`) and the C3's image (`idf.py -C firmware-c3 build`) in the
-   `espressif/idf:v5.5.5` container,
+1. builds the S3's receiver and transmitter image (`make -C firmware images`), the C3's image (`idf.py -C firmware-c3 build`) and the
+   ESP32's (`idf.py -C firmware-esp32 build`) in the `espressif/idf:v5.5.5` container,
 2. builds the wheel with the images inside (`src/espdr/images/`), the version taken from the tag,
 3. installs the wheel into a clean environment and runs both commands' self-tests,
-4. publishes the wheel, the three images, the licence files (`NOTICE`, `LICENSE`, `LICENSES/*`) and `SHA256SUMS` on the release page with generated
+4. publishes the wheel, the four images, the licence files (`NOTICE`, `LICENSE`, `LICENSES/*`) and `SHA256SUMS` on the release page with generated
    release notes.
 
 Before tagging:

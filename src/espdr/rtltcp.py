@@ -20,7 +20,7 @@ import numpy as np
 from . import nb
 
 HEADER = b"RTL0" + struct.pack(">II", 5, 29)  # "R820T" tuner with 29 gain steps: what clients expect to see
-SRC_RATES = {3: 1e6 / 3, 4: 250_000.0}        # ESP output per --decim
+SRC_RATES = {3: 1e6 / 3, 4: 250_000.0, 16: 62_500.0}   # ESP output per decimation (16: the first ESP32 only)
 LO_MIN, LO_MAX = 1_841_666_667, 2_790_000_000  # ESP tuning range, Hz (ESP_LO_MIN_HZ / ESP_LO_MAX_HZ in protocol/control.h)
 # R820T gain table in tenths of a dB, for rtl_tcp's "set gain by index"
 GAINS_TENTHS = (0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229, 254, 280, 297, 328, 338, 364, 372,
@@ -521,7 +521,7 @@ def _drain(sock, seconds):
 
 
 def selftest():
-    ok = _selftest(4) & _selftest(3)
+    ok = _selftest(4) & _selftest(3) & _selftest(16)
     print("SELFTEST", "PASSED" if ok else "FAILED")
     return 0 if ok else 1
 
@@ -529,14 +529,16 @@ def selftest():
 def _selftest(decim):
     ok = True
     src = int(round(SRC_RATES[decim]))
-    print(f"--- radio at {src / 1e3:.0f} ksps (--decim {decim})")
+    print(f"--- radio at {src / 1e3:.4g} ksps (decimation {decim})")
+    # where the simulated transmitter sits above the centre, and how far the retune check moves; inside the radio's band
+    above, step = (50_000, 20_000) if src > 100_000 else (15_000, 5_000)
 
     def check(name, good, detail=""):
         nonlocal ok
         ok &= bool(good)
         print(f"{name}: {'OK' if good else 'FAIL'} {detail}")
 
-    sim = SimEsp(rf_hz=2_400_050_000)
+    sim = SimEsp(rf_hz=2_400_000_000 + above)
     bridge = Bridge(lambda: nb.Link(sim), ("127.0.0.1", 0), ppm=0.0, decim=decim)
     threading.Thread(target=bridge.run, daemon=True).start()
 
@@ -557,23 +559,24 @@ def _selftest(decim):
         cmd(s, CMD_FREQ, 2_400_000_000)
         _drain(s, 0.6)                         # let the new rate take effect, drop the old one
         f, level, spur = _tone(_collect(s, 0.4, rate), rate)
-        # transmitter 50 kHz above the LO; chain fine-shifts by the LO rounding, so the tone must be at +50 kHz
-        check(f"tone at {rate / 1e6:g} MS/s", abs(f - 50_000) < 400 and level > 25 and spur > 45,
+        # transmitter above the LO; chain fine-shifts by the LO rounding, so the tone must be at exactly that distance
+        check(f"tone at {rate / 1e6:g} MS/s", abs(f - above) < 400 and level > 25 and spur > 45,
               f"{f:+.0f} Hz, {level:.0f} dB over noise, spurs {spur:.0f} dB down")
     u8 = _collect(s, 0.3, 2_400_000)
     check("DC removed", abs(u8[0::2].mean() - 127.5) < 1.5 and abs(u8[1::2].mean() - 127.5) < 1.5,
           f"mean I {u8[0::2].mean():.1f} Q {u8[1::2].mean():.1f}")
 
     n_lo = sum(1 for op, _ in sim.ops if op == nb.ESP_SET_LO)
-    cmd(s, CMD_FREQ, 2_400_020_000)
+    cmd(s, CMD_FREQ, 2_400_000_000 + step)
     cmd(s, CMD_GAIN, 300)
     _drain(s, 1.2)
     lo_cmds = [a for op, a in sim.ops if op == nb.ESP_SET_LO]
     gain_cmds = [a for op, a in sim.ops if op == nb.ESP_SET_GAIN]
-    check("retune restarts the run", len(lo_cmds) == n_lo + 1 and lo_cmds[-1] == 2_400_020_000
+    check("retune restarts the run", len(lo_cmds) == n_lo + 1 and lo_cmds[-1] == 2_400_000_000 + step
           and gain_cmds[-1] == bridge._gain_sel(300), f"LO commands {lo_cmds[-2:]}, gain {gain_cmds[-1]}")
     f, level, _ = _tone(_collect(s, 0.4, 2_400_000), 2_400_000)
-    check("tone after retune", abs(f - 30_000) < 400, f"{f:+.0f} Hz (transmitter 30 kHz above the new centre)")
+    check("tone after retune", abs(f - (above - step)) < 400,
+          f"{f:+.0f} Hz (transmitter {(above - step) / 1e3:g} kHz above the new centre)")
     cmd(s, CMD_FREQ, 1_700_000_000)            # below the ESP's range: clamped to its lower limit, not refused
     _drain(s, 1.0)
     lo_cmds = [a for op, a in sim.ops if op == nb.ESP_SET_LO]
@@ -581,7 +584,7 @@ def _selftest(decim):
     # the simulated ESP refuses that (no PLL lock, as on the test board): the bridge goes back to the last good frequency
     # and keeps streaming
     f, level, _ = _tone(_collect(s, 0.4, src), src)
-    check("refused frequency falls back and keeps streaming", lo_cmds[-1] == 2_400_020_000 and level > 25,
+    check("refused frequency falls back and keeps streaming", lo_cmds[-1] == 2_400_000_000 + step and level > 25,
           f"last LO command {lo_cmds[-1]}, {level:.0f} dB")
     cmd(s, CMD_FREQ, 2_400_000_000)
     s.close()
