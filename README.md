@@ -143,6 +143,16 @@ boards tested. How to measure a model (about 40 minutes and a PlutoSDR), the fig
 Experiments showed that this board can send LoRa in the amateur band; nothing of it is in `espdr-tx` or the releases. The log with all measurements and limits is
 [docs/research/LORA-IQ.md](docs/research/LORA-IQ.md), the code is in the [research archive](docs/research/archive/README.md).
 
+## 70 cm reception (tried, not usable)
+
+In its 5/6 LO mode (below 2.21 GHz) the ESP32-S3 also receives at a fifth of the tuned frequency, which is 1/6 of the PLL: tuned to 2172.6 MHz, it
+hears 434.52 MHz too. [esp32-multiband-sdr](https://github.com/kbeckmann/esp32-multiband-sdr) by kbeckmann uses this effect on the ESP32-C6 and reports
+reception at 433 and 446 MHz. On the **one** S3 board tried here the effect is there, but **too weak to be useful**: over the same air path it was some
+74 dB below direct reception at 2172 MHz (antennas and the board's 2.4 GHz matching included; the chip alone was not measured). A PlutoSDR at full
+output with a whip, a short distance from the board, gave a line only 12 dB above the noise in about 23 Hz of bandwidth, so an FM signal of that
+strength would be far below the noise. The normal reception around 2.17 GHz goes on at the same time, into the same baseband. The tools have no
+support for it.
+
 ## Honest limits
 
 * ESP32-C3: transmit only, tested on **one** C3 Super Mini. Its carrier drifts by some 5 kHz within a minute, about 0.6 kHz with a model of the board (longer or warmer transmissions: more); the carrier leak of `--linear` is only 27 to 39 dB down ([measurements](docs/research/C3-TX.md)).
